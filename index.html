@@ -78,11 +78,11 @@
       <!-- ロゴ -->
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold shadow-sm">
-          拼
+          á
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-bold leading-tight tracking-tight">中国語ピンイン・タイピング</h1>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">簡体字・繁体字対応 ／ 1文字ルビ表示</p>
+          <h1 class="text-base sm:text-lg font-bold leading-tight tracking-tight">タイピンイング</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">簡体字・繁体字対応</p>
         </div>
       </div>
 
@@ -97,7 +97,7 @@
         <!-- お気に入り管理ボタン -->
         <button id="btn-open-favs" type="button" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition flex items-center gap-1.5">
           <span>★</span>
-          <span class="hidden sm:inline">お気に入り管理</span>
+          <span class="hidden sm:inline">お気に入り/例文追加</span>
           <span id="fav-count-badge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-amber-500/20 font-mono">0</span>
         </button>
 
@@ -379,6 +379,7 @@
       <div class="px-6 pt-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-0">
         <div class="flex items-center gap-2">
           <button id="tab-fav-list" type="button" class="px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400">お気に入り一覧</button>
+          <button id="tab-custom-list" type="button" class="px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">追加した例文</button>
           <button id="tab-fav-add" type="button" class="px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">新規例文の追加／編集</button>
         </div>
         <div class="flex items-center gap-2 pb-1 sm:pb-2">
@@ -399,6 +400,23 @@
             お気に入りに登録された例文はありません。プレイ中に <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Shift + S</kbd> または星ボタンで登録できます。
           </div>
           <div id="fav-list-container" class="space-y-3"></div>
+        </div>
+
+        <!-- 追加した例文一覧パネル -->
+        <div id="panel-custom-list" class="hidden space-y-3">
+          <div id="custom-select-toolbar" class="hidden flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input id="chk-custom-select-all" type="checkbox" class="rounded accent-emerald-500 w-4 h-4" />
+              <span>すべて選択 / 解除</span>
+            </label>
+            <div class="text-xs text-slate-500 dark:text-slate-400">
+              エクスポート対象: <span id="custom-export-selected-count" class="font-bold font-mono text-emerald-600 dark:text-emerald-400">0</span> 件
+            </div>
+          </div>
+          <div id="custom-empty-msg" class="hidden text-center py-12 text-slate-400 text-sm">
+            追加した例文はまだありません。「新規例文の追加／編集」タブまたはJSONインポートから追加できます。
+          </div>
+          <div id="custom-list-container" class="space-y-3"></div>
         </div>
 
         <!-- 新規例文の追加／編集パネル -->
@@ -573,6 +591,7 @@
       remainingSeconds: 60,
       timerId: null,
       favorites: [],
+      selectedExportIds: new Set(),
       customItems: [],
       allItems: [],
       stats: createDefaultStats()
@@ -897,14 +916,15 @@
     }
 
     function exportCustomSentencesJson() {
-      if (state.customItems.length === 0) {
-        showToast('エクスポートできる追加例文がありません', 'error');
+      const targetItems = state.customItems.filter(item => state.selectedExportIds.has(item.id));
+      if (targetItems.length === 0) {
+        showToast('エクスポートする追加例文を選択してください', 'error');
         return;
       }
       const payload = {
         version: 1,
         exportedAt: new Date().toISOString(),
-        sentences: state.customItems.map(item => ({
+        sentences: targetItems.map(item => ({
           id: item.id,
           sc: stripTrailingPunct(item.sc),
           tc: stripTrailingPunct(item.tc),
@@ -924,7 +944,91 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(`${state.customItems.length}件の例文をエクスポートしました`, 'fav');
+      showToast(`${targetItems.length}件の追加例文をエクスポートしました`, 'fav');
+    }
+
+    function updateExportSelectionUI() {
+      const customIds = state.customItems.map(item => item.id);
+      const selectedCount = customIds.filter(id => state.selectedExportIds.has(id)).length;
+      const countEl = document.getElementById('custom-export-selected-count');
+      if (countEl) countEl.textContent = selectedCount;
+      const allChk = document.getElementById('chk-custom-select-all');
+      if (allChk) {
+        allChk.checked = customIds.length > 0 && selectedCount === customIds.length;
+        allChk.indeterminate = selectedCount > 0 && selectedCount < customIds.length;
+      }
+    }
+
+    function renderCustomList() {
+      const container = document.getElementById('custom-list-container');
+      const emptyMsg = document.getElementById('custom-empty-msg');
+      const toolbar = document.getElementById('custom-select-toolbar');
+      if (!container || !emptyMsg) return;
+      container.innerHTML = '';
+
+      if (state.customItems.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        if (toolbar) toolbar.classList.add('hidden');
+        state.selectedExportIds.clear();
+        updateExportSelectionUI();
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+      if (toolbar) toolbar.classList.remove('hidden');
+
+      state.customItems.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        const langAttr = state.charMode === 'sc' ? 'zh-CN' : 'zh-TW';
+        const isChecked = state.selectedExportIds.has(item.id);
+        card.innerHTML = `
+          <div class="flex items-start gap-3">
+            <input type="checkbox" data-export-chk="${item.id}" ${isChecked ? 'checked' : ''} class="mt-1 rounded accent-emerald-500 w-4 h-4 shrink-0 cursor-pointer" />
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 font-mono">Lv.${item.zhLv}－${item.typeLv}</span>
+                <span class="text-emerald-600 dark:text-emerald-400 font-medium">${item.py.join(' ')}</span>
+              </div>
+              <div lang="${langAttr}" class="text-lg font-bold ${state.charMode === 'sc' ? 'font-zhsc' : 'font-zhtc'}">${state.charMode === 'sc' ? item.sc : item.tc}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">${item.ja}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
+            <button type="button" data-edit="${item.id}" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition">編集</button>
+            <button type="button" data-del-custom="${item.id}" class="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-medium hover:bg-rose-500/20 transition">削除</button>
+          </div>
+        `;
+        card.querySelector('[data-export-chk]').addEventListener('change', (e) => {
+          if (e.target.checked) state.selectedExportIds.add(item.id);
+          else state.selectedExportIds.delete(item.id);
+          updateExportSelectionUI();
+        });
+        card.querySelector('[data-edit]').addEventListener('click', () => {
+          document.getElementById('edit-sentence-id').value = item.id;
+          document.getElementById('input-sc').value = item.sc;
+          document.getElementById('input-tc').value = item.tc;
+          document.getElementById('input-pinyin-tokens').value = item.py.join(' ');
+          document.getElementById('input-ja').value = item.ja;
+          document.getElementById('input-zh-lv').value = item.zhLv;
+          document.getElementById('input-type-lv').value = item.typeLv;
+          switchFavTab('add');
+        });
+        card.querySelector('[data-del-custom]').addEventListener('click', () => {
+          state.customItems = state.customItems.filter(x => x.id !== item.id);
+          state.allItems = state.allItems.filter(x => x.id !== item.id);
+          state.favorites = state.favorites.filter(id => id !== item.id);
+          state.selectedExportIds.delete(item.id);
+          saveCustomItems();
+          saveFavorites();
+          renderMatrix();
+          renderCustomList();
+          renderFavList();
+          updatePoolInfo();
+          showToast('追加例文を削除しました');
+        });
+        container.appendChild(card);
+      });
+      updateExportSelectionUI();
     }
 
     function importCustomSentencesJson(file) {
@@ -973,18 +1077,18 @@
           if (aIdx >= 0) state.allItems[aIdx] = newItem;
           else state.allItems.push(newItem);
 
-          if (!state.favorites.includes(id)) state.favorites.push(id);
           successCount++;
         });
 
         saveCustomItems();
-        saveFavorites();
         renderMatrix();
+        renderCustomList();
         renderFavList();
         updatePoolInfo();
+        switchFavTab('custom');
 
         if (successCount > 0 && failCount === 0) {
-          showToast(`${successCount}件の例文をインポートしました`, 'fav');
+          showToast(`${successCount}件を追加例文としてインポートしました`, 'fav');
         } else if (successCount > 0) {
           showToast(`成功: ${successCount}件 ／ 失敗: ${failCount}件`, 'info');
         } else {
@@ -1474,6 +1578,7 @@
       document.getElementById('modal-favs').classList.remove('hidden');
       switchFavTab(tab);
       renderFavList();
+      renderCustomList();
     }
 
     function closeFavModal() {
@@ -1482,14 +1587,20 @@
 
     function switchFavTab(tab) {
       const isList = tab === 'list';
+      const isCustom = tab === 'custom';
+      const isAdd = tab === 'add';
       document.getElementById('panel-fav-list').classList.toggle('hidden', !isList);
-      document.getElementById('panel-fav-add').classList.toggle('hidden', isList);
+      document.getElementById('panel-custom-list').classList.toggle('hidden', !isCustom);
+      document.getElementById('panel-fav-add').classList.toggle('hidden', !isAdd);
       document.getElementById('tab-fav-list').className = isList
         ? 'px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
-        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500';
-      document.getElementById('tab-fav-add').className = !isList
+        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300';
+      document.getElementById('tab-custom-list').className = isCustom
         ? 'px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
-        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500';
+        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300';
+      document.getElementById('tab-fav-add').className = isAdd
+        ? 'px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
+        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300';
     }
 
     function renderFavList() {
@@ -1607,6 +1718,10 @@
       document.getElementById('btn-open-favs').addEventListener('click', () => openFavModal('list'));
       document.getElementById('btn-close-favs').addEventListener('click', closeFavModal);
       document.getElementById('tab-fav-list').addEventListener('click', () => switchFavTab('list'));
+      document.getElementById('tab-custom-list').addEventListener('click', () => {
+        renderCustomList();
+        switchFavTab('custom');
+      });
       document.getElementById('tab-fav-add').addEventListener('click', () => {
         document.getElementById('edit-sentence-id').value = '';
         document.getElementById('input-sc').value = '';
@@ -1639,6 +1754,15 @@
       });
 
       // JSON エクスポート／インポート
+      document.getElementById('chk-custom-select-all').addEventListener('change', (e) => {
+        const customIds = state.customItems.map(item => item.id);
+        if (e.target.checked) {
+          customIds.forEach(id => state.selectedExportIds.add(id));
+        } else {
+          state.selectedExportIds.clear();
+        }
+        renderCustomList();
+      });
       document.getElementById('btn-export-json').addEventListener('click', exportCustomSentencesJson);
       document.getElementById('btn-import-json').addEventListener('click', () => {
         const input = document.getElementById('input-import-json');
@@ -1678,14 +1802,19 @@
         if (aIdx >= 0) state.allItems[aIdx] = newItem;
         else state.allItems.push(newItem);
 
-        if (!state.favorites.includes(id)) {
-          state.favorites.push(id);
-          saveFavorites();
-        }
         renderMatrix();
+        renderCustomList();
         renderFavList();
-        switchFavTab('list');
-        showToast('例文を保存しました', 'fav');
+
+        // テキストボックスのみクリアし、難易度プルダウンの選択はそのまま維持
+        document.getElementById('edit-sentence-id').value = '';
+        document.getElementById('input-sc').value = '';
+        document.getElementById('input-tc').value = '';
+        document.getElementById('input-pinyin-tokens').value = '';
+        document.getElementById('input-ja').value = '';
+        document.getElementById('input-sc').focus();
+
+        showToast('追加例文として保存しました', 'fav');
       });
     }
 
