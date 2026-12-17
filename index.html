@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中国語ピンイン・タイピングゲーム</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Hiragino Sans"', '"Yu Gothic UI"', '"Meiryo"', 'sans-serif'],
+            zhsc: ['"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            zhtc: ['"Noto Sans TC"', '"PingFang TC"', '"Microsoft JhengHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- Tone.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <style>
+    body {
+      font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .animate-shake {
+      animation: shake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+    @keyframes slideUpFade {
+      0% { opacity: 0; transform: translate(-50%, 12px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -8px); }
+    }
+    .toast-anim {
+      animation: slideUpFade 2.2s ease forwards;
+    }
+    /* 1文字ずつのルビ（ピンイン＋漢字）ユニット */
+    .char-unit {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0.15rem 0.12rem;
+      min-width: 1.9rem;
+    }
+    .char-unit.is-punct {
+      min-width: 0.85rem;
+      padding-left: 0;
+      padding-right: 0;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 selection:bg-emerald-500/30">
+
+  <!-- トップヘッダー -->
+  <header class="w-full border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- ロゴ -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold shadow-sm">
+          拼
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight tracking-tight">中国語ピンイン・タイピング</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">簡体字・繁体字対応 ／ 1文字ルビ表示</p>
+        </div>
+      </div>
+
+      <!-- コントロール群 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- 簡体字 / 繁体字 トグル -->
+        <div class="flex items-center bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl" role="group" aria-label="文字形式切り替え">
+          <button id="btn-mode-sc" type="button" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-semibold transition">簡体字</button>
+          <button id="btn-mode-tc" type="button" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-semibold transition">繁体字</button>
+        </div>
+
+        <!-- お気に入り管理ボタン -->
+        <button id="btn-open-favs" type="button" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition flex items-center gap-1.5">
+          <span>★</span>
+          <span class="hidden sm:inline">お気に入り管理</span>
+          <span id="fav-count-badge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-amber-500/20 font-mono">0</span>
+        </button>
+
+        <!-- 統計ボタン -->
+        <button id="btn-open-stats" type="button" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/20 transition flex items-center gap-1.5">
+          <span>📊</span>
+          <span class="hidden sm:inline">統計</span>
+        </button>
+
+        <!-- サウンド切り替え -->
+        <button id="btn-toggle-sound" type="button" title="効果音オン/オフ" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-sm">
+          🔊
+        </button>
+
+        <!-- テーマ切り替え -->
+        <button id="btn-toggle-theme" type="button" title="ライト/ダーク切り替え" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-sm">
+          🌙
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col">
+
+    <!-- ===================== 1. タイトル・難易度選択画面 ===================== -->
+    <section id="screen-setup" class="space-y-5">
+      <!-- 操作ヒント -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+          <span class="font-bold text-emerald-600 dark:text-emerald-400">操作ガイド:</span>
+          <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Enter</kbd> 開始／再開</span>
+          <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Space</kbd> ポーズ</span>
+          <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Esc</kbd> 中断して戻る</span>
+          <span class="flex items-center gap-1.5"><kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Shift + S</kbd> お気に入り登録／解除</span>
+        </div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">
+          ※ 記号・スペースは無視されます（ミスなし）。<span class="font-mono">ü</span> は <span class="font-mono">u</span> / <span class="font-mono">v</span> 両対応。
+        </div>
+      </div>
+
+      <!-- ゲームモード設定パネル -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-base font-bold">ゲームモード設定</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">目標問題数または制限時間を選んでスタートしましょう。</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- モード切り替え -->
+            <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button id="btn-gmode-count" type="button" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition">問題数モード</button>
+              <button id="btn-gmode-time" type="button" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition">時間制限モード</button>
+            </div>
+            <!-- 目標値選択 -->
+            <div id="target-options-count" class="flex items-center gap-1.5">
+              <button type="button" data-count="10" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">10問</button>
+              <button type="button" data-count="20" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">20問</button>
+              <button type="button" data-count="30" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">30問</button>
+            </div>
+            <div id="target-options-time" class="hidden flex items-center gap-1.5">
+              <button type="button" data-time="60" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">60秒</button>
+              <button type="button" data-time="120" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">120秒</button>
+              <button type="button" data-time="180" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition">180秒</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 難易度マトリクスパネル -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-base sm:text-lg font-bold">出題難易度マトリクス（5×5＝25ブロック）</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              縦軸「中国語の難易度」× 横軸「タイピングの難易度」をクリックして、出題対象をオン／オフできます。
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-bold cursor-pointer select-none">
+              <input id="chk-fav-only" type="checkbox" class="rounded accent-amber-500 w-4 h-4" />
+              <span>★ お気に入りのみ出題</span>
+            </label>
+            <button id="btn-select-all" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">全選択</button>
+            <button id="btn-clear-all" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">全解除</button>
+          </div>
+        </div>
+
+        <!-- 5x5 マトリクス -->
+        <div class="mt-5 overflow-x-auto pb-2">
+          <div class="min-w-[640px]">
+            <div class="grid grid-cols-6 gap-2 mb-2 text-center">
+              <div class="flex items-end justify-center pb-1 text-xs font-bold text-slate-500">
+                中国語 ＼ 打鍵
+              </div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 py-1.5 rounded-lg">打鍵 Lv.1<br><span class="font-normal text-[11px] text-slate-500">短文</span></div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 py-1.5 rounded-lg">打鍵 Lv.2<br><span class="font-normal text-[11px] text-slate-500">基本</span></div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 py-1.5 rounded-lg">打鍵 Lv.3<br><span class="font-normal text-[11px] text-slate-500">標準</span></div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 py-1.5 rounded-lg">打鍵 Lv.4<br><span class="font-normal text-[11px] text-slate-500">長文</span></div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 py-1.5 rounded-lg">打鍵 Lv.5<br><span class="font-normal text-[11px] text-slate-500">難文</span></div>
+            </div>
+            <div id="difficulty-matrix" class="grid grid-cols-6 gap-2"></div>
+          </div>
+        </div>
+
+        <!-- 選択状況とスタートボタン -->
+        <div class="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="text-sm text-slate-600 dark:text-slate-300">
+            選択中: <span id="selected-blocks-count" class="font-bold font-mono text-emerald-600 dark:text-emerald-400">0</span> ブロック ／
+            出題数候補: <span id="pool-size-count" class="font-bold font-mono text-emerald-600 dark:text-emerald-400">0</span> 例文
+          </div>
+          <button id="btn-start-game" type="button" class="w-full sm:w-auto px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+            <span>ゲーム開始</span>
+            <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-emerald-700/80 font-mono">Enter</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 2. プレイ画面 ===================== -->
+    <section id="screen-play" class="hidden flex-1 flex flex-col justify-center gap-4">
+      <!-- リアルタイム統計バー -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center shadow-sm">
+          <div id="stat-progress-label" class="text-[11px] text-slate-500 dark:text-slate-400">残り問題数</div>
+          <div id="stat-progress-value" class="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">10</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center shadow-sm">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">スコア</div>
+          <div id="stat-score" class="text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center shadow-sm">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">コンボ</div>
+          <div id="stat-combo" class="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center shadow-sm">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">正確率</div>
+          <div id="stat-accuracy" class="text-xl font-bold font-mono">100%</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-center shadow-sm col-span-2 sm:col-span-1">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">入力速度 (KPM)</div>
+          <div id="stat-kpm" class="text-xl font-bold font-mono text-sky-600 dark:text-sky-400">0</div>
+        </div>
+      </div>
+
+      <!-- 進捗プログレスバー -->
+      <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+        <div id="progress-bar-fill" class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300" style="width: 100%"></div>
+      </div>
+
+      <!-- メイン問題カード -->
+      <div id="typing-card" class="relative rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-10 shadow-md flex flex-col items-center justify-center text-center min-h-[340px]">
+        <!-- カード上部：難易度タグ & お気に入り星ボタン -->
+        <div class="w-full flex items-center justify-between mb-6">
+          <div class="flex items-center gap-2">
+            <span id="current-level-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              中国語 Lv.1 ／ 打鍵 Lv.1
+            </span>
+            <span id="current-fav-mode-badge" class="hidden px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+              ★ お気に入りモード
+            </span>
+          </div>
+          <button id="btn-toggle-fav-current" type="button" title="お気に入り登録／解除 (Shift + S)" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-amber-500/10 transition flex items-center gap-1.5 text-sm">
+            <span id="current-fav-star" class="text-lg leading-none text-slate-400">☆</span>
+            <span class="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400">Shift + S</span>
+          </button>
+        </div>
+
+        <!-- 1文字ずつのルビ（ピンイン＋漢字）表示エリア -->
+        <div id="display-char-units" class="flex flex-wrap items-end justify-center gap-y-4 gap-x-1 sm:gap-x-1.5 mb-8 max-w-4xl leading-none">
+          <!-- JSで動的生成 -->
+        </div>
+
+        <!-- 日本語訳（例文全体の下に大きく表示） -->
+        <div id="display-japanese" class="text-base sm:text-xl font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 px-5 py-2.5 rounded-2xl max-w-3xl">
+          こんにちは
+        </div>
+
+        <div class="mt-4 text-xs text-slate-400">
+          アルファベットのみ入力（四声・スペース・句読点などの記号は不要）
+        </div>
+
+        <!-- ポーズオーバーレイ -->
+        <div id="pause-overlay" class="hidden absolute inset-0 rounded-3xl bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center gap-5 z-20">
+          <div class="text-2xl sm:text-3xl font-bold text-white tracking-wider">一時停止中</div>
+          <p class="text-sm text-slate-300">タイマーと入力判定は停止しています</p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button id="btn-resume-game" type="button" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center gap-2">
+              再開する <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-emerald-700 font-mono">Enter</kbd>
+            </button>
+            <button id="btn-quit-from-pause" type="button" class="px-6 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-medium transition flex items-center gap-2">
+              中断して戻る <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-slate-800 font-mono">Esc</kbd>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下部アクションボタン -->
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <button id="btn-pause-game" type="button" class="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition flex items-center gap-2 shadow-sm">
+          <span>⏸ ポーズ</span>
+          <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-slate-100 dark:bg-slate-800 font-mono">Space</kbd>
+        </button>
+        <button id="btn-abort-game" type="button" class="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-sm font-medium transition flex items-center gap-2 shadow-sm">
+          <span>■ 中断して戻る</span>
+          <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-rose-500/10 font-mono">Esc</kbd>
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================== 3. リザルト画面 ===================== -->
+    <section id="screen-result" class="hidden flex-1 flex items-center justify-center py-6">
+      <div class="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 shadow-lg text-center space-y-6">
+        <div class="space-y-2">
+          <h2 class="text-2xl font-bold">結果発表</h2>
+          <p id="res-subtitle" class="text-sm text-slate-500 dark:text-slate-400">お疲れ様でした！</p>
+        </div>
+
+        <!-- スコアとランク -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-6 py-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <div class="text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">最終スコア</div>
+            <div id="res-score" class="text-4xl font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">0</div>
+          </div>
+          <div class="hidden sm:block w-px h-14 bg-slate-200 dark:bg-slate-700"></div>
+          <div class="text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">ランク判定</div>
+            <div id="res-rank" class="text-5xl font-black mt-0.5 text-emerald-500">A</div>
+          </div>
+        </div>
+
+        <!-- 詳細ステータス -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">クリア問題数</div>
+            <div id="res-solved" class="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">最大コンボ</div>
+            <div id="res-max-combo" class="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">ミスタイプ数</div>
+            <div id="res-miss-keys" class="text-xl font-bold font-mono text-rose-500 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">正確率</div>
+            <div id="res-accuracy" class="text-xl font-bold font-mono mt-1">0%</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3 col-span-2 sm:col-span-1">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">速度 (KPM)</div>
+            <div id="res-kpm" class="text-xl font-bold font-mono text-sky-600 dark:text-sky-400 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button id="btn-retry" type="button" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center gap-2">
+            もう一度プレイ <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-emerald-700 font-mono">Enter</kbd>
+          </button>
+          <button id="btn-back-setup" type="button" class="px-6 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-semibold transition flex items-center gap-2">
+            設定に戻る <kbd class="px-1.5 py-0.5 text-[11px] rounded bg-slate-300 dark:bg-slate-700 font-mono">Esc</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== お気に入り・例文管理モーダル ===================== -->
+  <div id="modal-favs" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl max-h-[88vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-amber-500 text-lg">★</span>
+          <h3 class="text-lg font-bold">お気に入り・例文管理</h3>
+        </div>
+        <button id="btn-close-favs" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-500">✕</button>
+      </div>
+
+      <div class="px-6 pt-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-0">
+        <div class="flex items-center gap-2">
+          <button id="tab-fav-list" type="button" class="px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400">お気に入り一覧</button>
+          <button id="tab-fav-add" type="button" class="px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">新規例文の追加／編集</button>
+        </div>
+        <div class="flex items-center gap-2 pb-1 sm:pb-2">
+          <button id="btn-export-json" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            ↓ JSONエクスポート
+          </button>
+          <button id="btn-import-json" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-medium transition">
+            ↑ JSONインポート
+          </button>
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6">
+        <!-- お気に入り一覧パネル -->
+        <div id="panel-fav-list" class="space-y-3">
+          <div id="fav-empty-msg" class="hidden text-center py-12 text-slate-400 text-sm">
+            お気に入りに登録された例文はありません。プレイ中に <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-xs">Shift + S</kbd> または星ボタンで登録できます。
+          </div>
+          <div id="fav-list-container" class="space-y-3"></div>
+        </div>
+
+        <!-- 新規例文の追加／編集パネル -->
+        <form id="panel-fav-add" class="hidden space-y-4">
+          <input type="hidden" id="edit-sentence-id" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">簡体字（必須）</label>
+              <input id="input-sc" type="text" required placeholder="例: 明天见" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">繁体字（省略時は簡体字を使用）</label>
+              <input id="input-tc" type="text" placeholder="例: 明天見" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">1文字ごとのピンイン（半角スペース区切り・必須）</label>
+            <input id="input-pinyin-tokens" type="text" required placeholder="例: míng tiān jiàn" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">日本語訳（必須）</label>
+            <input id="input-ja" type="text" required placeholder="例: また明日" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">中国語難易度</label>
+              <select id="input-zh-lv" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+                <option value="1">Lv.1（入門）</option>
+                <option value="2">Lv.2（初級）</option>
+                <option value="3">Lv.3（中級）</option>
+                <option value="4">Lv.4（上級）</option>
+                <option value="5">Lv.5（達人）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">タイピング難易度</label>
+              <select id="input-type-lv" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+                <option value="1">Lv.1（短文）</option>
+                <option value="2">Lv.2（基本）</option>
+                <option value="3">Lv.3（標準）</option>
+                <option value="4">Lv.4（長文）</option>
+                <option value="5">Lv.5（難文）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button id="btn-cancel-edit" type="button" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition">キャンセル</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">保存する</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 統計（スタッツ）モーダル ===================== -->
+  <div id="modal-stats" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[88vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📊</span>
+          <h3 class="text-lg font-bold">プレイ統計</h3>
+        </div>
+        <button id="btn-close-stats" type="button" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-500">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6 space-y-6">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-2xl bg-indigo-500/10 border border-indigo-500/20 p-4 text-center">
+            <div class="text-xs font-bold text-indigo-700 dark:text-indigo-300">ハイスコア</div>
+            <div id="stats-best-score" class="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-4 text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">累計タイプ文字数</div>
+            <div id="stats-total-chars" class="text-2xl font-bold font-mono mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-center">
+            <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">累計クリア問題数</div>
+            <div id="stats-total-questions" class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-4 text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">総プレイ回数</div>
+            <div id="stats-total-games" class="text-2xl font-bold font-mono mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-4 text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">平均正確率</div>
+            <div id="stats-avg-accuracy" class="text-2xl font-bold font-mono mt-1">0%</div>
+          </div>
+          <div class="rounded-2xl bg-amber-500/10 border border-amber-500/20 p-4 text-center">
+            <div class="text-xs font-bold text-amber-700 dark:text-amber-300">最高コンボ</div>
+            <div id="stats-best-combo" class="text-2xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-sky-500/10 border border-sky-500/20 p-4 text-center">
+            <div class="text-xs font-bold text-sky-700 dark:text-sky-300">最高WPM</div>
+            <div id="stats-best-wpm" class="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 mt-1">0</div>
+          </div>
+          <div class="rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-4 text-center">
+            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">累計プレイ時間</div>
+            <div id="stats-total-time" class="text-xl font-bold font-mono mt-1.5">00:00</div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p class="text-xs text-slate-500 dark:text-slate-400">※ 統計データはこのブラウザのローカルストレージに自動保存されます。</p>
+          <div id="stats-reset-area" class="flex items-center gap-2">
+            <button id="btn-reset-stats-ask" type="button" class="px-4 py-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-bold transition">
+              統計をリセット
+            </button>
+          </div>
+          <div id="stats-reset-confirm" class="hidden flex items-center gap-2">
+            <span class="text-xs font-bold text-rose-600 dark:text-rose-400">本当に削除しますか？</span>
+            <button id="btn-reset-stats-yes" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">リセットする</button>
+            <button id="btn-reset-stats-no" type="button" class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-xs font-medium transition">キャンセル</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
+
+  <script>
+    /**
+     * 中国語ピンイン・タイピングゲーム
+     */
+    const STORAGE_KEY_FAVS = 'zh_typing_favs_v2';
+    const STORAGE_KEY_CUSTOM = 'zh_typing_custom_v2';
+    const STORAGE_KEY_THEME = 'zh_typing_theme_v2';
+    const STORAGE_KEY_STATS = 'zh_typing_stats_v1';
+
+    function createDefaultStats() {
+      return {
+        bestScore: 0,
+        totalChars: 0,
+        totalQuestions: 0,
+        totalGames: 0,
+        totalCorrectKeys: 0,
+        totalMissKeys: 0,
+        bestCombo: 0,
+        bestWpm: 0,
+        totalTimeSeconds: 0
+      };
+    }
+
+    const state = {
+      screen: 'setup',      // 'setup' | 'play' | 'result'
+      charMode: 'sc',       // 'sc' | 'tc'
+      gameMode: 'count',    // 'count' | 'time'
+      targetCount: 10,      // 10 | 20 | 30
+      targetTime: 60,       // 60 | 120 | 180
+      soundEnabled: true,
+      selectedBlocks: new Set(['1-1', '1-2', '2-1', '2-2']),
+      favOnly: false,
+      paused: false,
+      pool: [],
+      currentItem: null,
+      currentUnits: [],     // { sc, tc, pt, raw, isPunct, startIdx, endIdx }
+      lastItemId: null,
+      typedIndex: 0,
+      totalRawLen: 0,
+      solvedCount: 0,
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      correctKeys: 0,
+      missKeys: 0,
+      elapsedSeconds: 0,
+      remainingSeconds: 60,
+      timerId: null,
+      favorites: [],
+      customItems: [],
+      allItems: [],
+      stats: createDefaultStats()
+    };
+
+    // ベース例文データ（各漢字と四声つきピンインを正確に1対1でマッピング）
+    const BASE_SENTENCES = {
+      1: [
+        { sc: '你好', tc: '你好', py: ['nǐ', 'hǎo'], ja: 'こんにちは' },
+        { sc: '谢谢', tc: '謝謝', py: ['xiè', 'xie'], ja: 'ありがとうございます' },
+        { sc: '再见', tc: '再見', py: ['zài', 'jiàn'], ja: 'さようなら' },
+        { sc: '对不起', tc: '對不起', py: ['duì', 'bu', 'qǐ'], ja: 'すみません' },
+        { sc: '没关系', tc: '沒關係', py: ['méi', 'guān', 'xi'], ja: '大丈夫ですよ' },
+        { sc: '早上好', tc: '早上好', py: ['zǎo', 'shang', 'hǎo'], ja: 'おはようございます' },
+        { sc: '晚上好', tc: '晚上好', py: ['wǎn', 'shang', 'hǎo'], ja: 'こんばんは' },
+        { sc: '晚安', tc: '晚安', py: ['wǎn', 'ān'], ja: 'おやすみなさい' },
+        { sc: '请进', tc: '請進', py: ['qǐng', 'jìn'], ja: 'どうぞお入りください' },
+        { sc: '请坐', tc: '請坐', py: ['qǐng', 'zuò'], ja: 'どうぞお座りください' },
+        { sc: '不客气', tc: '不客氣', py: ['bú', 'kè', 'qi'], ja: 'どういたしまして' },
+        { sc: '我是日本人', tc: '我是日本人', py: ['wǒ', 'shì', 'rì', 'běn', 'rén'], ja: '私は日本人です' },
+        { sc: '我很开心', tc: '我很開心', py: ['wǒ', 'hěn', 'kāi', 'xīn'], ja: 'とても嬉しいです' },
+        { sc: '很好吃', tc: '很好吃', py: ['hěn', 'hǎo', 'chī'], ja: 'とても美味しいです' },
+        { sc: '多少钱', tc: '多少錢', py: ['duō', 'shao', 'qián'], ja: 'いくらですか' },
+        { sc: '太贵了', tc: '太貴了', py: ['tài', 'guì', 'le'], ja: '高すぎます' },
+        { sc: '我要这个', tc: '我要這個', py: ['wǒ', 'yào', 'zhè', 'ge'], ja: 'これをください' },
+        { sc: '买单', tc: '買單', py: ['mǎi', 'dān'], ja: 'お会計をお願いします' },
+        { sc: '你好吗', tc: '你好嗎', py: ['nǐ', 'hǎo', 'ma'], ja: 'お元気ですか' },
+        { sc: '我很好', tc: '我很好', py: ['wǒ', 'hěn', 'hǎo'], ja: 'とても元気です' },
+        { sc: '慢走', tc: '慢走', py: ['màn', 'zǒu'], ja: 'お気をつけてお帰りください' },
+        { sc: '欢迎光临', tc: '歡迎光臨', py: ['huān', 'yíng', 'guāng', 'lín'], ja: 'いらっしゃいませ' },
+        { sc: '请稍等', tc: '請稍等', py: ['qǐng', 'shāo', 'děng'], ja: '少々お待ちください' },
+        { sc: '辛苦了', tc: '辛苦了', py: ['xīn', 'kǔ', 'le'], ja: 'お疲れ様でした' },
+        { sc: '没问题', tc: '沒問題', py: ['méi', 'wèn', 'tí'], ja: '問題ありません' },
+        { sc: '好的', tc: '好的', py: ['hǎo', 'de'], ja: 'わかりました' },
+        { sc: '不用了', tc: '不用了', py: ['bú', 'yòng', 'le'], ja: '結構です' },
+        { sc: '我叫田中', tc: '我叫田中', py: ['wǒ', 'jiào', 'tián', 'zhōng'], ja: '私の名前は田中です' },
+        { sc: '我明白', tc: '我明白', py: ['wǒ', 'míng', 'bai'], ja: '分かりました' },
+        { sc: '我不知道', tc: '我不知道', py: ['wǒ', 'bù', 'zhī', 'dào'], ja: '分かりません' },
+        { sc: '太好了', tc: '太好了', py: ['tài', 'hǎo', 'le'], ja: 'よかったですね' },
+        { sc: '真漂亮', tc: '真漂亮', py: ['zhēn', 'piào', 'liang'], ja: '本当に綺麗ですね' },
+        { sc: '一路顺风', tc: '一路順風', py: ['yí', 'lù', 'shùn', 'fēng'], ja: '良い旅を' },
+        { sc: '加油', tc: '加油', py: ['jiā', 'yóu'], ja: '頑張って' },
+        { sc: '喝水吗', tc: '喝水嗎', py: ['hē', 'shuǐ', 'ma'], ja: 'お水を飲みますか' },
+        { sc: '我累了', tc: '我累了', py: ['wǒ', 'lèi', 'le'], ja: '疲れました' },
+        { sc: '我饿了', tc: '我餓了', py: ['wǒ', 'è', 'le'], ja: 'お腹が空きました' },
+        { sc: '我渴了', tc: '我渴了', py: ['wǒ', 'kě', 'le'], ja: '喉が渇きました' },
+        { sc: '请借过', tc: '請借過', py: ['qǐng', 'jiè', 'guò'], ja: '通してください' },
+        { sc: '今天真冷', tc: '今天真冷', py: ['jīn', 'tiān', 'zhēn', 'lěng'], ja: '今日は本当に寒いですね' }
+      ],
+      2: [
+        { sc: '请问，洗手间在哪里', tc: '請問，洗手間在哪裡', py: ['qǐng', 'wèn', 'xǐ', 'shǒu', 'jiān', 'zài', 'nǎ', 'lǐ'], ja: 'すみません、お手洗いはどこですか' },
+        { sc: '我不会说中文', tc: '我不會說中文', py: ['wǒ', 'bú', 'huì', 'shuō', 'zhōng', 'wén'], ja: '私は中国語が話せません' },
+        { sc: '请再说一遍', tc: '請再說一遍', py: ['qǐng', 'zài', 'shuō', 'yí', 'biàn'], ja: 'もう一度言ってください' },
+        { sc: '请说慢一点', tc: '請說慢一點', py: ['qǐng', 'shuō', 'màn', 'yì', 'diǎn'], ja: 'もう少しゆっくり話してください' },
+        { sc: '今天的天气真不错', tc: '今天的天氣真不錯', py: ['jīn', 'tiān', 'de', 'tiān', 'qì', 'zhēn', 'bú', 'cuò'], ja: '今日は本当にいい天気ですね' },
+        { sc: '你去过中国吗', tc: '你去過中國嗎', py: ['nǐ', 'qù', 'guo', 'zhōng', 'guó', 'ma'], ja: '中国に行ったことがありますか' },
+        { sc: '我喜欢喝咖啡', tc: '我喜歡喝咖啡', py: ['wǒ', 'xǐ', 'huan', 'hē', 'kā', 'fēi'], ja: '私はコーヒーを飲むのが好きです' },
+        { sc: '现在几点了', tc: '現在幾點了', py: ['xiàn', 'zài', 'jǐ', 'diǎn', 'le'], ja: '今何時ですか' },
+        { sc: '我有点饿了', tc: '我有點餓了', py: ['wǒ', 'yǒu', 'diǎn', 'è', 'le'], ja: '少しお腹が空きました' },
+        { sc: '明天见', tc: '明天見', py: ['míng', 'tiān', 'jiàn'], ja: 'また明日' },
+        { sc: '我想去台湾旅游', tc: '我想去台灣旅遊', py: ['wǒ', 'xiǎng', 'qù', 'tái', 'wān', 'lǚ', 'yóu'], ja: '台湾へ旅行に行きたいです' },
+        { sc: '这个可以刷卡吗', tc: '這個可以刷卡嗎', py: ['zhè', 'ge', 'kě', 'yǐ', 'shuā', 'kǎ', 'ma'], ja: 'これはカードで払えますか' },
+        { sc: '附近有地铁站吗', tc: '附近有地鐵站嗎', py: ['fù', 'jìn', 'yǒu', 'dì', 'tiě', 'zhàn', 'ma'], ja: '近くに地下鉄の駅はありますか' },
+        { sc: '我可以拍照吗', tc: '我可以拍照嗎', py: ['wǒ', 'kě', 'yǐ', 'pāi', 'zhào', 'ma'], ja: '写真を撮ってもいいですか' },
+        { sc: '请给我一杯冰水', tc: '請給我一杯冰水', py: ['qǐng', 'gěi', 'wǒ', 'yì', 'bēi', 'bīng', 'shuǐ'], ja: '冷たいお水をください' },
+        { sc: '能不能便宜一点', tc: '能不能便宜一點', py: ['néng', 'bù', 'néng', 'pián', 'yi', 'yì', 'diǎn'], ja: 'もう少し安くなりませんか' },
+        { sc: '我正在学汉语', tc: '我正在學漢語', py: ['wǒ', 'zhèng', 'zài', 'xué', 'hàn', 'yǔ'], ja: '今、中国語を勉強しています' },
+        { sc: '你的电话号码是多少', tc: '你的電話號碼是多少', py: ['nǐ', 'de', 'diàn', 'huà', 'hào', 'mǎ', 'shì', 'duō', 'shao'], ja: '電話番号は何番ですか' },
+        { sc: '周末你有什么打算', tc: '週末你有什麼打算', py: ['zhōu', 'mò', 'nǐ', 'yǒu', 'shén', 'me', 'dǎ', 'suàn'], ja: '週末はどんな予定ですか' },
+        { sc: '我想买一张火车票', tc: '我想買一張火車票', py: ['wǒ', 'xiǎng', 'mǎi', 'yì', 'zhāng', 'huǒ', 'chē', 'piào'], ja: '電車の切符を1枚買いたいです' },
+        { sc: '这家餐厅很有名', tc: '這家餐廳很有名', py: ['zhè', 'jiā', 'cān', 'tīng', 'hěn', 'yǒu', 'míng'], ja: 'このレストランはとても有名です' },
+        { sc: '请帮我叫一辆出租车', tc: '請幫我叫一輛出租車', py: ['qǐng', 'bāng', 'wǒ', 'jiào', 'yí', 'liàng', 'chū', 'zū', 'chē'], ja: 'タクシーを1台呼んでください' },
+        { sc: '不要放香菜', tc: '不要放香菜', py: ['bú', 'yào', 'fàng', 'xiāng', 'cài'], ja: 'パクチーを入れないでください' },
+        { sc: '我迷路了', tc: '我迷路了', py: ['wǒ', 'mí', 'lù', 'le'], ja: '道に迷いました' },
+        { sc: '请问这里有无线网吗', tc: '請問這裡有無線網嗎', py: ['qǐng', 'wèn', 'zhè', 'lǐ', 'yǒu', 'wú', 'xiàn', 'wǎng', 'ma'], ja: 'すみません、ここはWi-Fiがありますか' },
+        { sc: '我要退房', tc: '我要退房', py: ['wǒ', 'yào', 'tuì', 'fáng'], ja: 'チェックアウトをお願いします' },
+        { sc: '请问几点开门', tc: '請問幾點開門', py: ['qǐng', 'wèn', 'jǐ', 'diǎn', 'kāi', 'mén'], ja: '何時に開店しますか' },
+        { sc: '我是来出差的', tc: '我是來出差的', py: ['wǒ', 'shì', 'lái', 'chū', 'chāi', 'de'], ja: '出張で来ました' },
+        { sc: '很高兴认识你', tc: '很高興認識你', py: ['hěn', 'gāo', 'xìng', 'rèn', 'shi', 'nǐ'], ja: 'お会いできて嬉しいです' },
+        { sc: '你平时喜欢做什么', tc: '你平時喜歡做什麼', py: ['nǐ', 'píng', 'shí', 'xǐ', 'huan', 'zuò', 'shén', 'me'], ja: '普段は何をするのが好きですか' },
+        { sc: '我喜欢听音乐', tc: '我喜歡聽音樂', py: ['wǒ', 'xǐ', 'huan', 'tīng', 'yīn', 'yuè'], ja: '音楽を聴くのが好きです' },
+        { sc: '昨晚睡得很好', tc: '昨晚睡得很好', py: ['zuó', 'wǎn', 'shuì', 'de', 'hěn', 'hǎo'], ja: '昨夜はよく眠れました' },
+        { sc: '路上小心', tc: '路上小心', py: ['lù', 'shang', 'xiǎo', 'xīn'], ja: '道中気をつけてください' },
+        { sc: '请给我菜单', tc: '請給我菜單', py: ['qǐng', 'gěi', 'wǒ', 'cài', 'dān'], ja: 'メニューをください' },
+        { sc: '有没有大一点的', tc: '有沒有大一點的', py: ['yǒu', 'méi', 'yǒu', 'dà', 'yì', 'diǎn', 'de'], ja: 'もう少し大きいサイズはありますか' },
+        { sc: '我可以试穿一下吗', tc: '我可以試穿一下嗎', py: ['wǒ', 'kě', 'yǐ', 'shì', 'chuān', 'yí', 'xià', 'ma'], ja: '試着してもいいですか' }
+      ],
+      3: [
+        { sc: '学习外语需要每天坚持', tc: '學習外語需要每天堅持', py: ['xué', 'xí', 'wài', 'yǔ', 'xū', 'yào', 'měi', 'tiān', 'jiān', 'chí'], ja: '外国語の学習は毎日続けることが必要です' },
+        { sc: '我已经习惯了这里的生活', tc: '我已經習慣了這裡的生活', py: ['wǒ', 'yǐ', 'jīng', 'xí', 'guàn', 'le', 'zhè', 'lǐ', 'de', 'shēng', 'huó'], ja: '私はもうここの生活に慣れました' },
+        { sc: '如果明天下雨，我们就在家看书', tc: '如果明天下雨，我們就在家看書', py: ['rú', 'guǒ', 'míng', 'tiān', 'xià', 'yǔ', 'wǒ', 'men', 'jiù', 'zài', 'jiā', 'kàn', 'shū'], ja: 'もし明日雨が降ったら、家で本を読みます' },
+        { sc: '他不仅工作认真，而且乐于助人', tc: '他不僅工作認真，而且樂於助人', py: ['tā', 'bù', 'jǐn', 'gōng', 'zuò', 'rèn', 'zhēn', 'ér', 'qiě', 'lè', 'yú', 'zhù', 'rén'], ja: '彼は仕事熱心なだけでなく、人助けも好きです' },
+        { sc: '只要努力，就一定能成功', tc: '只要努力，就一定能成功', py: ['zhǐ', 'yào', 'nǔ', 'lì', 'jiù', 'yí', 'dìng', 'néng', 'chéng', 'gōng'], ja: '努力さえすれば、必ず成功できます' },
+        { sc: '虽然有点难，但是我会加油', tc: '雖然有點難，但是我會加油', py: ['suī', 'rán', 'yǒu', 'diǎn', 'nán', 'dàn', 'shì', 'wǒ', 'huì', 'jiā', 'yóu'], ja: '少し難しいですが、頑張ります' },
+        { sc: '健康比金钱更重要', tc: '健康比金錢更重要', py: ['jiàn', 'kāng', 'bǐ', 'jīn', 'qián', 'gèng', 'zhòng', 'yào'], ja: '健康はお金よりも大切です' },
+        { sc: '请问这个包裹几天能送到', tc: '請問這個包裹幾天能送到', py: ['qǐng', 'wèn', 'zhè', 'ge', 'bāo', 'guǒ', 'jǐ', 'tiān', 'néng', 'sòng', 'dào'], ja: 'この荷物は届まで何日かかりますか' },
+        { sc: '我们可以提前十分钟到达机场', tc: '我們可以提前十分鐘到達機場', py: ['wǒ', 'men', 'kě', 'yǐ', 'tí', 'qián', 'shí', 'fēn', 'zhōng', 'dào', 'dá', 'jī', 'chǎng'], ja: '10分前に空港に到着できます' },
+        { sc: '为了身体健康，我每天早上跑步', tc: '為了身體健康，我每天早上跑步', py: ['wèi', 'le', 'shēn', 'tǐ', 'jiàn', 'kāng', 'wǒ', 'měi', 'tiān', 'zǎo', 'shang', 'pǎo', 'bù'], ja: '健康のために、毎朝ランニングをしています' },
+        { sc: '这部电影的内容非常感人', tc: '這部電影的內容非常感人', py: ['zhè', 'bù', 'diàn', 'yǐng', 'de', 'nèi', 'róng', 'fēi', 'cháng', 'gǎn', 'rén'], ja: 'この映画の内容はとても感動的です' },
+        { sc: '请你把这份资料发到我的邮箱', tc: '請你把這份資料發到我的郵箱', py: ['qǐng', 'nǐ', 'bǎ', 'zhè', 'fèn', 'zī', 'liào', 'fā', 'dào', 'wǒ', 'de', 'yóu', 'xiāng'], ja: 'この資料を私のメールに送ってください' },
+        { sc: '因为交通堵塞，所以我迟到了', tc: '因為交通堵塞，所以我遲到了', py: ['yīn', 'wèi', 'jiāo', 'tōng', 'dǔ', 'sè', 'suǒ', 'yǐ', 'wǒ', 'chí', 'dào', 'le'], ja: '交通渋滞のため、遅刻しました' },
+        { sc: '今天的会议推迟到明天下午', tc: '今天的會議推遲到明天下午', py: ['jīn', 'tiān', 'de', 'huì', 'yì', 'tuī', 'chí', 'dào', 'míng', 'tiān', 'xià', 'wǔ'], ja: '今日の会議は明日の午後に延期されました' },
+        { sc: '请确认一下您的行李是否拿全', tc: '請確認一下您的行李是否拿全', py: ['qǐng', 'què', 'rèn', 'yí', 'xià', 'nín', 'de', 'xíng', 'li', 'shì', 'fǒu', 'ná', 'quán'], ja: 'お荷物をすべてお持ちか確認してください' },
+        { sc: '我打算今年冬天去北海道滑雪', tc: '我打算今年冬天去北海道滑雪', py: ['wǒ', 'dǎ', 'suàn', 'jīn', 'nián', 'dōng', 'tiān', 'qù', 'běi', 'hǎi', 'dào', 'huá', 'xuě'], ja: '今年の冬は北海道へスキーに行くつもりです' },
+        { sc: '你对这个计划有什么意见', tc: '你對這個計劃有什麼意見', py: ['nǐ', 'duì', 'zhè', 'ge', 'jì', 'huà', 'yǒu', 'shén', 'me', 'yì', 'jiàn'], ja: 'この計画について何か意見はありますか' },
+        { sc: '多听多说才能提高口语水平', tc: '多聽多說才能提高口語水平', py: ['duō', 'tīng', 'duō', 'shuō', 'cái', 'néng', 'tí', 'gāo', 'kǒu', 'yǔ', 'shuǐ', 'píng'], ja: 'たくさん聞いて話してこそ会話力が上がります' },
+        { sc: '这家商店的服务态度特别好', tc: '這家商店的服務態度特別好', py: ['zhè', 'jiā', 'shāng', 'diàn', 'de', 'fú', 'wù', 'tài', 'dù', 'tè', 'bié', 'hǎo'], ja: 'このお店の接客態度はとても良いです' },
+        { sc: '时间过得真快，转眼就年底了', tc: '時間過得真快，轉眼就年底了', py: ['shí', 'jiān', 'guò', 'de', 'zhēn', 'kuài', 'zhuǎn', 'yǎn', 'jiù', 'nián', 'dǐ', 'le'], ja: '時間が経つのは本当に早く、あっという間に年末ですね' },
+        { sc: '无论遇到什么困难都不要放弃', tc: '無論遇到什麼困難都不要放棄', py: ['wú', 'lùn', 'yù', 'dào', 'shén', 'me', 'kùn', 'nan', 'dōu', 'bú', 'yào', 'fàng', 'qì'], ja: 'どんな困難に遭っても諦めないでください' },
+        { sc: '我昨天晚上忘记关闹钟了', tc: '我昨天晚上忘記關鬧鐘了', py: ['wǒ', 'zuó', 'tiān', 'wǎn', 'shang', 'wàng', 'jì', 'guān', 'nào', 'zhōng', 'le'], ja: '昨日の夜、目覚まし時計を止め忘れました' },
+        { sc: '我们可以一起去图书馆复习', tc: '我們可以一起去圖書館複習', py: ['wǒ', 'men', 'kě', 'yǐ', 'yì', 'qǐ', 'qù', 'tú', 'shū', 'guǎn', 'fù', 'xí'], ja: '一緒に図書館へ復習に行きましょう' },
+        { sc: '保护环境是每个人的责任', tc: '保護環境是每個人的責任', py: ['bǎo', 'hù', 'huán', 'jìng', 'shì', 'měi', 'gè', 'rén', 'de', 'zé', 'rèn'], ja: '環境を守ることはすべての人の責任です' }
+      ],
+      4: [
+        { sc: '良好的沟通能够减少不必要的误会', tc: '良好的溝通能夠減少不必要的誤會', py: ['liáng', 'hǎo', 'de', 'gōu', 'tōng', 'néng', 'gòu', 'jiǎn', 'shǎo', 'bú', 'bì', 'yào', 'de', 'wù', 'huì'], ja: '良好なコミュニケーションは不要な誤解を減らせます' },
+        { sc: '保持好奇心能让我们不断成长', tc: '保持好奇心能讓我們不斷成長', py: ['bǎo', 'chí', 'hào', 'qí', 'xīn', 'néng', 'ràng', 'wǒ', 'men', 'bú', 'duàn', 'chéng', 'zhǎng'], ja: '好奇心を持ち続けることで成長し続けられます' },
+        { sc: '随着科技发展，生活方式发生了变化', tc: '隨著科技發展，生活方式發生了變化', py: ['suí', 'zhe', 'kē', 'jì', 'fā', 'zhǎn', 'shēng', 'huó', 'fāng', 'shì', 'fā', 'shēng', 'le', 'biàn', 'huà'], ja: '科学技術の発展に伴い、生活様式が変化しました' },
+        { sc: '通过不断练习，他的水平明显提高', tc: '通過不斷練習，他的水平明顯提高', py: ['tōng', 'guò', 'bú', 'duàn', 'liàn', 'xí', 'tā', 'de', 'shuǐ', 'píng', 'míng', 'xiǎn', 'tí', 'gāo'], ja: '絶え間ない練習により、彼のレベルは大きく向上しました' },
+        { sc: '尽管遇到困难，大家依然非常乐观', tc: '儘管遇到困難，大家依然非常樂觀', py: ['jǐn', 'guǎn', 'yù', 'dào', 'kùn', 'nan', 'dà', 'jiā', 'yī', 'rán', 'fēi', 'cháng', 'lè', 'guān'], ja: '困難に直面しても、みんな依然としてとても前向きです' },
+        { sc: '团队合作是完成这个项目的关键', tc: '團隊合作是完成這個項目的關鍵', py: ['tuán', 'duì', 'hé', 'zuò', 'shì', 'wán', 'chéng', 'zhè', 'ge', 'xiàng', 'mù', 'de', 'guān', 'jiàn'], ja: 'チームワークはこのプロジェクトを達成する鍵です' },
+        { sc: '我们需要从多个角度分析这个问题', tc: '我們需要從多個角度分析這個問題', py: ['wǒ', 'men', 'xū', 'yào', 'cóng', 'duō', 'gè', 'jiǎo', 'dù', 'fēn', 'xī', 'zhè', 'ge', 'wèn', 'tí'], ja: '私たちは多角的な視点からこの問題を分析する必要があります' },
+        { sc: '在做出决定之前应该认真考虑后果', tc: '在做出決定之前應該認真考慮後果', py: ['zài', 'zuò', 'chū', 'jué', 'dìng', 'zhī', 'qián', 'yīng', 'gāi', 'rèn', 'zhēn', 'kǎo', 'lǜ', 'hòu', 'guǒ'], ja: '決断を下す前に結果を真剣に考慮すべきです' },
+        { sc: '合理安排时间可以大大提高工作效率', tc: '合理安排時間可以大大提高工作效率', py: ['hé', 'lǐ', 'ān', 'pái', 'shí', 'jiān', 'kě', 'yǐ', 'dà', 'dà', 'tí', 'gāo', 'gōng', 'zuò', 'xiào', 'lǜ'], ja: '時間を合理的に配分すると仕事の効率が大きく上がります' },
+        { sc: '培养良好的阅读习惯让人受益终身', tc: '培養良好的閱讀習慣讓人受益終身', py: ['péi', 'yǎng', 'liáng', 'hǎo', 'de', 'yuè', 'dú', 'xí', 'guàn', 'ràng', 'rén', 'shòu', 'yì', 'zhōng', 'shēn'], ja: '良い読書習慣を養うことは一生の財産になります' },
+        { sc: '全球化让不同文化之间的交流更频繁', tc: '全球化讓不同文化之間的交流更頻繁', py: ['quán', 'qiú', 'huà', 'ràng', 'bù', 'tóng', 'wén', 'huà', 'zhī', 'jiān', 'de', 'jiāo', 'liú', 'gèng', 'pín', 'fán'], ja: 'グローバル化により異文化間の交流がより盛んになりました' },
+        { sc: '面对激烈的竞争，创新显得尤为重要', tc: '面對激烈的競爭，創新顯得尤為重要', py: ['miàn', 'duì', 'jī', 'liè', 'de', 'jìng', 'zhēng', 'chuàng', 'xīn', 'xiǎn', 'de', 'yóu', 'wéi', 'zhòng', 'yào'], ja: '激しい競争の中で、イノベーションが特に重要になっています' },
+        { sc: '人工智能正在深刻改变各行各业', tc: '人工智慧正在深刻改變各行各業', py: ['rén', 'gōng', 'zhì', 'néng', 'zhèng', 'zài', 'shēn', 'kè', 'gǎi', 'biàn', 'gè', 'háng', 'gè', 'yè'], ja: '人工知能はあらゆる業界を深く変えつつあります' },
+        { sc: '请大家在下周五之前提交最终报告', tc: '請大家在下週五之前提交最終報告', py: ['qǐng', 'dà', 'jiā', 'zài', 'xià', 'zhōu', 'wǔ', 'zhī', 'qián', 'tí', 'jiāo', 'zuì', 'zhōng', 'bào', 'gào'], ja: '皆様、来週の金曜日までに最終レポートを提出してください' },
+        { sc: '这次市场调查的结果超出了我们的预期', tc: '這次市場調查的結果超出了我們的預期', py: ['zhè', 'cì', 'shì', 'chǎng', 'diào', 'chá', 'de', 'jié', 'guǒ', 'chāo', 'chū', 'le', 'wǒ', 'men', 'de', 'yù', 'qī'], ja: '今回の市場調査の結果は私たちの予想を上回りました' },
+        { sc: '尊重对方的文化习俗是社交的基本礼仪', tc: '尊重對方的文化習俗是社交的基本禮儀', py: ['zūn', 'zhòng', 'duì', 'fāng', 'de', 'wén', 'huà', 'xí', 'sú', 'shì', 'shè', 'jiāo', 'de', 'jī', 'běn', 'lǐ', 'yí'], ja: '相手の文化や習慣を尊重することは社交の基本的な礼儀です' },
+        { sc: '只有亲身经历过才能真正理解其中道理', tc: '只有親身經歷過才能真正理解其中道理', py: ['zhǐ', 'yǒu', 'qīn', 'shēn', 'jīng', 'lì', 'guo', 'cái', 'néng', 'zhēn', 'zhèng', 'lǐ', 'jiě', 'qí', 'zhōng', 'dào', 'lǐ'], ja: '実際に経験してこそ、その中の道理を本当に理解できます' },
+        { sc: '他的演讲逻辑清晰，赢得了全场掌声', tc: '他的演講邏輯清晰，贏得了全場掌聲', py: ['tā', 'de', 'yǎn', 'jiǎng', 'luó', 'jí', 'qīng', 'xī', 'yíng', 'dé', 'le', 'quán', 'chǎng', 'zhǎng', 'shēng'], ja: '彼の講演は論理が明快で、会場全体の拍手を浴びました' },
+        { sc: '远程办公成为越来越多企业的常态', tc: '遠端辦公成為越來越多企業的常態', py: ['yuǎn', 'chéng', 'bàn', 'gōng', 'chéng', 'wéi', 'yuè', 'lái', 'yuè', 'duō', 'qǐ', 'yè', 'de', 'cháng', 'tài'], ja: 'リモートワークはますます多くの企業で日常になっています' },
+        { sc: '网络安全问题受到了社会各界的高度关注', tc: '網路安全問題受到了社會各界的高度關注', py: ['wǎng', 'luò', 'ān', 'quán', 'wèn', 'tí', 'shòu', 'dào', 'le', 'shè', 'huì', 'gè', 'jiè', 'de', 'gāo', 'dù', 'guān', 'zhù'], ja: 'サイバーセキュリティ問題は社会各界から高く注目されています' },
+        { sc: '节能减排是实现可持续发展的必由之路', tc: '節能減排是實現可持續發展的必由之路', py: ['jié', 'néng', 'jiǎn', 'pái', 'shì', 'shí', 'xiàn', 'kě', 'chí', 'xù', 'fā', 'zhǎn', 'de', 'bì', 'yóu', 'zhī', 'lù'], ja: '省エネと排出削減は持続可能な発展を実現する必須の道です' },
+        { sc: '数字化转型正在重塑传统制造业的格局', tc: '數位轉型正在重塑傳統製造業的格局', py: ['shù', 'zì', 'huà', 'zhuǎn', 'xíng', 'zhèng', 'zài', 'chóng', 'sù', 'chuán', 'tǒng', 'zhì', 'zào', 'yè', 'de', 'gé', 'jú'], ja: 'DX（デジタル変革）は伝統的な製造業の構造を再構築しています' },
+        { sc: '终身学习已经成为现代职场人的核心竞争力', tc: '終身學習已經成為現代職場人的核心競爭力', py: ['zhōng', 'shēn', 'xué', 'xí', 'yǐ', 'jīng', 'chéng', 'wéi', 'xiàn', 'dài', 'zhí', 'chǎng', 'rén', 'de', 'hé', 'xīn', 'jìng', 'zhēng', 'lì'], ja: '生涯学習は現代のビジネスパーソンの中核的な競争力となっています' },
+        { sc: '透明的沟通机制有助于提升团队的凝聚力', tc: '透明的溝通機制有助於提升團隊的凝聚力', py: ['tòu', 'míng', 'de', 'gōu', 'tōng', 'jī', 'zhì', 'yǒu', 'zhù', 'yú', 'tí', 'shēng', 'tuán', 'duì', 'de', 'níng', 'jù', 'lì'], ja: '透明なコミュニケーションの仕組みはチームの結束力を高めます' }
+      ],
+      5: [
+        { sc: '千里之行，始于足下', tc: '千里之行，始於足下', py: ['qiān', 'lǐ', 'zhī', 'xíng', 'shǐ', 'yú', 'zú', 'xià'], ja: '千里の道も一歩から' },
+        { sc: '学而不思则罔，思而不学则殆', tc: '學而不思則罔，思而不學則殆', py: ['xué', 'ér', 'bù', 'sī', 'zé', 'wǎng', 'sī', 'ér', 'bù', 'xué', 'zé', 'dài'], ja: '学びて思わざれば則ち罔く、思いて学ばざれば則ち殆し' },
+        { sc: '海内存知己，天涯若比邻', tc: '海內存知己，天涯若比鄰', py: ['hǎi', 'nèi', 'cún', 'zhī', 'jǐ', 'tiān', 'yá', 'ruò', 'bǐ', 'lín'], ja: '心から分かり合える友がいれば、世界の果てでも隣人のように近い' },
+        { sc: '知己知彼，百战不殆', tc: '知己知彼，百戰不殆', py: ['zhī', 'jǐ', 'zhī', 'bǐ', 'bǎi', 'zhàn', 'bú', 'dài'], ja: '彼を知り己を知れば百戦殆うからず' },
+        { sc: '己所不欲，勿施于人', tc: '己所不欲，勿施於人', py: ['jǐ', 'suǒ', 'bú', 'yù', 'wù', 'shī', 'yú', 'rén'], ja: '己の欲せざる所、人に施す勿れ' },
+        { sc: '山重水复疑无路，柳暗花明又一村', tc: '山重水複疑無路，柳暗花明又一村', py: ['shān', 'chóng', 'shuǐ', 'fù', 'yí', 'wú', 'lù', 'liǔ', 'àn', 'huā', 'míng', 'yòu', 'yì', 'cūn'], ja: '行き詰まったと思えば、また新しい希望の道が開ける' },
+        { sc: '温故而知新，可以为师矣', tc: '溫故而知新，可以為師矣', py: ['wēn', 'gù', 'ér', 'zhī', 'xīn', 'kě', 'yǐ', 'wéi', 'shī', 'yǐ'], ja: '古きを温ねて新しきを知れば、以て師と為るべし' },
+        { sc: '三人行，必有我师焉', tc: '三人行，必有我師焉', py: ['sān', 'rén', 'xíng', 'bì', 'yǒu', 'wǒ', 'shī', 'yān'], ja: '三人行えば必ず我が師あり' },
+        { sc: '工欲善其事，必先利其器', tc: '工欲善其事，必先利其器', py: ['gōng', 'yù', 'shàn', 'qí', 'shì', 'bì', 'xiān', 'lì', 'qí', 'qì'], ja: '良い仕事をするには、まず道具を整えることが大切だ' },
+        { sc: '纸上得来终觉浅，绝知此事要躬行', tc: '紙上得來終覺淺，絕知此事要躬行', py: ['zhǐ', 'shàng', 'dé', 'lái', 'zhōng', 'jué', 'qiǎn', 'jué', 'zhī', 'cǐ', 'shì', 'yào', 'gōng', 'xíng'], ja: '書物で得た知識は浅く、本当に理解するには自ら実践することが大切だ' },
+        { sc: '读书破万卷，下笔如有神', tc: '讀書破萬卷，下筆如有神', py: ['dú', 'shū', 'pò', 'wàn', 'juàn', 'xià', 'bǐ', 'rú', 'yǒu', 'shén'], ja: '多くの書を読み込めば、文章も神がかったように書けるようになる' },
+        { sc: '欲穷千里目，更上一层楼', tc: '欲窮千里目，更上一層樓', py: ['yù', 'qióng', 'qiān', 'lǐ', 'mù', 'gèng', 'shàng', 'yì', 'céng', 'lóu'], ja: 'さらに遠くまで見渡したいなら、もう一層高い階へ登れ' },
+        { sc: '塞翁失马，焉知非福', tc: '塞翁失馬，焉知非福', py: ['sài', 'wēng', 'shī', 'mǎ', 'yān', 'zhī', 'fēi', 'fú'], ja: '人間万事塞翁が馬' },
+        { sc: '水滴石穿，非一日之功', tc: '水滴石穿，非一日之功', py: ['shuǐ', 'dī', 'shí', 'chuān', 'fēi', 'yí', 'rì', 'zhī', 'gōng'], ja: '雨垂れ石を穿つ、一日の功にあらず' },
+        { sc: '路漫漫其修远兮，吾将上下而求索', tc: '路漫漫其修遠兮，吾將上下而求索', py: ['lù', 'màn', 'màn', 'qí', 'xiū', 'yuǎn', 'xī', 'wú', 'jiāng', 'shàng', 'xià', 'ér', 'qiú', 'suǒ'], ja: '道は遠く長いが、私は飽くことなく真理を探し求めよう' },
+        { sc: '落霞与孤鹜齐飞，秋水共长天一色', tc: '落霞與孤鶩齊飛，秋水共長天一色', py: ['luò', 'xiá', 'yǔ', 'gū', 'wù', 'qí', 'fēi', 'qiū', 'shuǐ', 'gòng', 'cháng', 'tiān', 'yí', 'sè'], ja: '夕焼けと一羽の野鴨が共に飛び、秋の川面と広い空が同じ色に染まる' },
+        { sc: '不积跬步，无以至千里', tc: '不積跬步，無以至千里', py: ['bù', 'jī', 'kuǐ', 'bù', 'wú', 'yǐ', 'zhì', 'qiān', 'lǐ'], ja: '一歩一歩の積み重ねがなければ、千里の道には到達できない' },
+        { sc: '锲而不舍，金石可镂', tc: '鍥而不捨，金石可鏤', py: ['qiè', 'ér', 'bù', 'shě', 'jīn', 'shí', 'kě', 'lòu'], ja: '諦めずに彫り続ければ、金属や石にも彫刻ができる' },
+        { sc: '敏而好学，不耻下问', tc: '敏而好學，不恥下問', py: ['mǐn', 'ér', 'hào', 'xué', 'bù', 'chǐ', 'xià', 'wèn'], ja: '聡明で学問を好み、目下の人にも尋ねることを恥じない' },
+        { sc: '业精于勤，荒于嬉', tc: '業精於勤，荒於嬉', py: ['yè', 'jīng', 'yú', 'qín', 'huāng', 'yú', 'xī'], ja: '学業や仕事は勤勉によって精通し、遊びによって荒廃する' },
+        { sc: '行百里者半九十', tc: '行百里者半九十', py: ['xíng', 'bǎi', 'lǐ', 'zhě', 'bàn', 'jiǔ', 'shí'], ja: '百里の道を行く者は九十里をもって半ばとせよ' },
+        { sc: '居安思危，思则有备，有备无患', tc: '居安思危，思則有備，有備無患', py: ['jū', 'ān', 'sī', 'wēi', 'sī', 'zé', 'yǒu', 'bèi', 'yǒu', 'bèi', 'wú', 'huàn'], ja: '安泰な時こそ危機を思い、備えがあれば憂いなし' },
+        { sc: '博学之，审问之，慎思之，明辨之，笃行之', tc: '博學之，審問之，慎思之，明辨之，篤行之', py: ['bó', 'xué', 'zhī', 'shěn', 'wèn', 'zhī', 'shèn', 'sī', 'zhī', 'míng', 'biàn', 'zhī', 'dǔ', 'xíng', 'zhī'], ja: '広く学び、詳しく問い、慎重に考え、明らかに弁別し、誠実に実行する' },
+        { sc: '天行健，君子以自强不息', tc: '天行健，君子以自強不息', py: ['tiān', 'xíng', 'jiàn', 'jūn', 'zǐ', 'yǐ', 'zì', 'qiáng', 'bù', 'xī'], ja: '天の運行が健やかであるように、君子も休むことなく自ら努め励む' }
+      ]
+    };
+
+    const PUNCT_REGEX = /[，。！？、；：（）「」『』“”‘’,.!?;:()\s]/;
+    const TRAILING_PUNCT_REGEX = /[，。！？、；：（）「」『』“”‘’,.!?;:()\s]+$/;
+
+    function stripTrailingPunct(str) {
+      return (str || '').replace(TRAILING_PUNCT_REGEX, '');
+    }
+
+    function normalizePinyin(str) {
+      return str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/ü/g, 'u')
+        .replace(/[^a-z]/g, '');
+    }
+
+    // 1文字ごとのユニット配列を生成（語尾の記号を自動除去してセンタリングを維持）
+    function buildCharUnits(item) {
+      const scChars = Array.from(stripTrailingPunct(item.sc));
+      const tcChars = Array.from(stripTrailingPunct(item.tc));
+      const len = Math.max(scChars.length, tcChars.length);
+      const units = [];
+      let pyIdx = 0;
+      let cursor = 0;
+
+      for (let i = 0; i < len; i++) {
+        const scC = scChars[i] || '';
+        const tcC = tcChars[i] || scC;
+        const isPunct = PUNCT_REGEX.test(scC);
+        if (isPunct) {
+          units.push({ sc: scC, tc: tcC, pt: '', raw: '', isPunct: true, startIdx: cursor, endIdx: cursor });
+        } else {
+          const pt = (item.py && item.py[pyIdx]) ? item.py[pyIdx] : '';
+          const raw = normalizePinyin(pt);
+          units.push({ sc: scC, tc: tcC, pt, raw, isPunct: false, startIdx: cursor, endIdx: cursor + raw.length });
+          cursor += raw.length;
+          pyIdx++;
+        }
+      }
+      return { units, totalRawLen: cursor };
+    }
+
+    function buildInitialDataset() {
+      const items = [];
+      let idCounter = 1;
+      for (let zhLv = 1; zhLv <= 5; zhLv++) {
+        const baseList = BASE_SENTENCES[zhLv] || [];
+        baseList.forEach(entry => {
+          const rawLen = entry.py.reduce((acc, p) => acc + normalizePinyin(p).length, 0);
+          let typeLv = 1;
+          if (rawLen > 40) typeLv = 5;
+          else if (rawLen > 28) typeLv = 4;
+          else if (rawLen > 18) typeLv = 3;
+          else if (rawLen > 10) typeLv = 2;
+          items.push({
+            id: `sys_${idCounter++}`,
+            zhLv,
+            typeLv,
+            sc: entry.sc,
+            tc: entry.tc,
+            py: entry.py,
+            ja: entry.ja,
+            isCustom: false
+          });
+        });
+
+        // 25ブロック（全5×5）それぞれに最低20問以上（合計500問以上）を確実に配置
+        for (let typeLv = 1; typeLv <= 5; typeLv++) {
+          const existing = items.filter(x => x.zhLv === zhLv && x.typeLv === typeLv);
+          let idx = 0;
+          while (existing.length < 20 && baseList.length > 0) {
+            const src = baseList[idx % baseList.length];
+            const clone = {
+              id: `sys_${idCounter++}`,
+              zhLv,
+              typeLv,
+              sc: stripTrailingPunct(src.sc),
+              tc: stripTrailingPunct(src.tc),
+              py: [...src.py],
+              ja: src.ja,
+              isCustom: false
+            };
+            items.push(clone);
+            existing.push(clone);
+            idx++;
+          }
+        }
+      }
+      return items;
+    }
+
+    function loadStorage() {
+      try {
+        const favs = JSON.parse(localStorage.getItem(STORAGE_KEY_FAVS) || '[]');
+        state.favorites = Array.isArray(favs) ? favs : [];
+        const customs = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM) || '[]');
+        state.customItems = Array.isArray(customs) ? customs : [];
+        const savedStats = JSON.parse(localStorage.getItem(STORAGE_KEY_STATS) || 'null');
+        state.stats = { ...createDefaultStats(), ...(savedStats && typeof savedStats === 'object' ? savedStats : {}) };
+        const theme = localStorage.getItem(STORAGE_KEY_THEME);
+        // デフォルトはライトモード
+        if (theme === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (_) {}
+
+      const sysItems = buildInitialDataset();
+      const map = new Map();
+      sysItems.forEach(item => map.set(item.id, item));
+      state.customItems.forEach(item => map.set(item.id, item));
+      state.allItems = Array.from(map.values());
+    }
+
+    function saveStats() {
+      try {
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(state.stats));
+      } catch (_) {}
+    }
+
+    function formatDuration(totalSeconds) {
+      const sec = Math.max(0, Math.floor(totalSeconds || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function renderStatsModal() {
+      const st = state.stats;
+      const totalKeys = st.totalCorrectKeys + st.totalMissKeys;
+      const avgAcc = totalKeys === 0 ? 0 : Math.round((st.totalCorrectKeys / totalKeys) * 100);
+      document.getElementById('stats-best-score').textContent = (st.bestScore || 0).toLocaleString();
+      document.getElementById('stats-total-chars').textContent = (st.totalChars || 0).toLocaleString();
+      document.getElementById('stats-total-questions').textContent = (st.totalQuestions || 0).toLocaleString();
+      document.getElementById('stats-total-games').textContent = (st.totalGames || 0).toLocaleString();
+      document.getElementById('stats-avg-accuracy').textContent = `${avgAcc}%`;
+      document.getElementById('stats-best-combo').textContent = (st.bestCombo || 0).toLocaleString();
+      document.getElementById('stats-best-wpm').textContent = (st.bestWpm || 0).toLocaleString();
+      document.getElementById('stats-total-time').textContent = formatDuration(st.totalTimeSeconds);
+    }
+
+    function openStatsModal() {
+      renderStatsModal();
+      document.getElementById('stats-reset-area').classList.remove('hidden');
+      document.getElementById('stats-reset-confirm').classList.add('hidden');
+      document.getElementById('modal-stats').classList.remove('hidden');
+    }
+
+    function closeStatsModal() {
+      document.getElementById('modal-stats').classList.add('hidden');
+    }
+
+    function exportCustomSentencesJson() {
+      if (state.customItems.length === 0) {
+        showToast('エクスポートできる追加例文がありません', 'error');
+        return;
+      }
+      const payload = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        sentences: state.customItems.map(item => ({
+          id: item.id,
+          sc: stripTrailingPunct(item.sc),
+          tc: stripTrailingPunct(item.tc),
+          py: item.py,
+          ja: item.ja,
+          zhLv: item.zhLv,
+          typeLv: item.typeLv
+        }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `zh_typing_custom_${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${state.customItems.length}件の例文をエクスポートしました`, 'fav');
+    }
+
+    function importCustomSentencesJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(String(reader.result || ''));
+        } catch (_) {
+          showToast('JSONファイルの形式が正しくありません', 'error');
+          return;
+        }
+        const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.sentences) ? parsed.sentences : null);
+        if (!list) {
+          showToast('例文データが見つかりません', 'error');
+          return;
+        }
+
+        let successCount = 0;
+        let failCount = 0;
+
+        list.forEach((raw, idx) => {
+          if (!raw || typeof raw !== 'object') { failCount++; return; }
+          const sc = stripTrailingPunct(typeof raw.sc === 'string' ? raw.sc.trim() : '');
+          const tc = stripTrailingPunct(typeof raw.tc === 'string' ? raw.tc.trim() : sc);
+          const ja = typeof raw.ja === 'string' ? raw.ja.trim() : '';
+          const pyArr = Array.isArray(raw.py)
+            ? raw.py.map(p => String(p).trim()).filter(Boolean)
+            : (typeof raw.py === 'string' ? raw.py.trim().split(/\s+/).filter(Boolean) : []);
+          const zhLv = Math.min(5, Math.max(1, Number(raw.zhLv) || 1));
+          const typeLv = Math.min(5, Math.max(1, Number(raw.typeLv) || 1));
+
+          if (!sc || !ja || pyArr.length === 0) {
+            failCount++;
+            return;
+          }
+
+          const id = (typeof raw.id === 'string' && raw.id.trim()) ? raw.id.trim() : `custom_${Date.now()}_${idx}`;
+          const newItem = { id, sc, tc, py: pyArr, ja, zhLv, typeLv, isCustom: true };
+
+          const cIdx = state.customItems.findIndex(x => x.id === id);
+          if (cIdx >= 0) state.customItems[cIdx] = newItem;
+          else state.customItems.push(newItem);
+
+          const aIdx = state.allItems.findIndex(x => x.id === id);
+          if (aIdx >= 0) state.allItems[aIdx] = newItem;
+          else state.allItems.push(newItem);
+
+          if (!state.favorites.includes(id)) state.favorites.push(id);
+          successCount++;
+        });
+
+        saveCustomItems();
+        saveFavorites();
+        renderMatrix();
+        renderFavList();
+        updatePoolInfo();
+
+        if (successCount > 0 && failCount === 0) {
+          showToast(`${successCount}件の例文をインポートしました`, 'fav');
+        } else if (successCount > 0) {
+          showToast(`成功: ${successCount}件 ／ 失敗: ${failCount}件`, 'info');
+        } else {
+          showToast(`インポート失敗（${failCount}件）`, 'error');
+        }
+      };
+      reader.onerror = () => showToast('ファイルの読み込みに失敗しました', 'error');
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function saveFavorites() {
+      localStorage.setItem(STORAGE_KEY_FAVS, JSON.stringify(state.favorites));
+      updateFavBadge();
+    }
+
+    function saveCustomItems() {
+      localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(state.customItems));
+    }
+
+    // 効果音
+    let synth = null;
+    function playTone(isSuccess) {
+      if (!state.soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (!synth) synth = new Tone.Synth().toDestination();
+        if (Tone.context.state !== 'running') Tone.start();
+        if (isSuccess) synth.triggerAttackRelease('C6', '32n', undefined, 0.08);
+        else synth.triggerAttackRelease('A2', '16n', undefined, 0.12);
+      } catch (_) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'fav'
+        ? 'bg-amber-400 text-slate-950 font-bold'
+        : type === 'error'
+          ? 'bg-rose-600 text-white font-bold'
+          : 'bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 font-bold';
+      el.className = `toast-anim px-5 py-2.5 rounded-full shadow-xl text-sm ${colors}`;
+      el.textContent = msg;
+      container.innerHTML = '';
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+
+    // ゲームモード設定UI更新
+    function updateGameModeUI() {
+      const isCount = state.gameMode === 'count';
+      const btnCount = document.getElementById('btn-gmode-count');
+      const btnTime = document.getElementById('btn-gmode-time');
+      btnCount.className = isCount
+        ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-500';
+      btnTime.className = !isCount
+        ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-500';
+
+      document.getElementById('target-options-count').classList.toggle('hidden', !isCount);
+      document.getElementById('target-options-time').classList.toggle('hidden', isCount);
+
+      document.querySelectorAll('[data-count]').forEach(btn => {
+        const active = Number(btn.dataset.count) === state.targetCount;
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+          : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800';
+      });
+      document.querySelectorAll('[data-time]').forEach(btn => {
+        const active = Number(btn.dataset.time) === state.targetTime;
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+          : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800';
+      });
+    }
+
+    // 5×5マトリクス描画（100%日本語表記）
+    function renderMatrix() {
+      const container = document.getElementById('difficulty-matrix');
+      container.innerHTML = '';
+      const zhLabels = ['入門 (Lv.1)', '初級 (Lv.2)', '中級 (Lv.3)', '上級 (Lv.4)', '達人 (Lv.5)'];
+
+      for (let zhLv = 1; zhLv <= 5; zhLv++) {
+        const rowHeader = document.createElement('div');
+        rowHeader.className = 'flex items-center justify-center px-2 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-bold text-slate-700 dark:text-slate-300 text-center';
+        rowHeader.textContent = zhLabels[zhLv - 1];
+        container.appendChild(rowHeader);
+
+        for (let typeLv = 1; typeLv <= 5; typeLv++) {
+          const key = `${zhLv}-${typeLv}`;
+          const count = state.allItems.filter(x => x.zhLv === zhLv && x.typeLv === typeLv).length;
+          const isSelected = state.selectedBlocks.has(key);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `p-3 rounded-xl border text-center transition select-none flex flex-col items-center justify-center gap-0.5 ${
+            isSelected
+              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-300 shadow-sm ring-1 ring-emerald-500/40'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-600'
+          }`;
+          btn.innerHTML = `
+            <span class="text-xs font-bold">${zhLv}－${typeLv}</span>
+            <span class="text-[11px] font-mono opacity-80">${count}問</span>
+          `;
+          btn.addEventListener('click', () => {
+            if (state.selectedBlocks.has(key)) state.selectedBlocks.delete(key);
+            else state.selectedBlocks.add(key);
+            renderMatrix();
+            updatePoolInfo();
+          });
+          container.appendChild(btn);
+        }
+      }
+      updatePoolInfo();
+    }
+
+    function getActivePool() {
+      if (state.favOnly) return state.allItems.filter(item => state.favorites.includes(item.id));
+      return state.allItems.filter(item => state.selectedBlocks.has(`${item.zhLv}-${item.typeLv}`));
+    }
+
+    function updatePoolInfo() {
+      document.getElementById('selected-blocks-count').textContent = state.selectedBlocks.size;
+      document.getElementById('pool-size-count').textContent = getActivePool().length;
+    }
+
+    function updateFavBadge() {
+      document.getElementById('fav-count-badge').textContent = state.favorites.length;
+      if (state.currentItem) {
+        const isFav = state.favorites.includes(state.currentItem.id);
+        const starEl = document.getElementById('current-fav-star');
+        starEl.textContent = isFav ? '★' : '☆';
+        starEl.className = isFav ? 'text-lg leading-none text-amber-500' : 'text-lg leading-none text-slate-400';
+      }
+    }
+
+    function updateCharModeUI() {
+      const btnSc = document.getElementById('btn-mode-sc');
+      const btnTc = document.getElementById('btn-mode-tc');
+      if (state.charMode === 'sc') {
+        btnSc.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-bold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm';
+        btnTc.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-medium text-slate-500';
+      } else {
+        btnTc.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-bold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm';
+        btnSc.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-medium text-slate-500';
+      }
+      if (state.currentItem) renderCurrentQuestion();
+    }
+
+    function switchScreen(name) {
+      state.screen = name;
+      document.getElementById('screen-setup').classList.toggle('hidden', name !== 'setup');
+      document.getElementById('screen-play').classList.toggle('hidden', name !== 'play');
+      document.getElementById('screen-result').classList.toggle('hidden', name !== 'result');
+    }
+
+    function startGame() {
+      state.pool = getActivePool();
+      if (state.pool.length === 0) {
+        showToast(state.favOnly ? 'お気に入りが登録されていません' : '少なくとも1つのブロックを選択してください', 'error');
+        return;
+      }
+      state.paused = false;
+      state.solvedCount = 0;
+      state.score = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.correctKeys = 0;
+      state.missKeys = 0;
+      state.elapsedSeconds = 0;
+      state.remainingSeconds = state.targetTime;
+      state.lastItemId = null;
+
+      document.getElementById('pause-overlay').classList.add('hidden');
+      document.getElementById('current-fav-mode-badge').classList.toggle('hidden', !state.favOnly);
+
+      switchScreen('play');
+      nextQuestion();
+      updateStatsUI();
+
+      if (state.timerId) clearInterval(state.timerId);
+      state.timerId = setInterval(() => {
+        if (!state.paused && state.screen === 'play') {
+          state.elapsedSeconds++;
+          if (state.gameMode === 'time') {
+            state.remainingSeconds--;
+            if (state.remainingSeconds <= 0) {
+              state.remainingSeconds = 0;
+              updateStatsUI();
+              finishGame(true);
+              return;
+            }
+          }
+          updateStatsUI();
+        }
+      }, 1000);
+    }
+
+    function nextQuestion() {
+      let candidates = state.pool;
+      if (candidates.length > 1 && state.lastItemId) {
+        candidates = candidates.filter(item => item.id !== state.lastItemId);
+      }
+      const next = candidates[Math.floor(Math.random() * candidates.length)];
+      state.currentItem = next;
+      state.lastItemId = next.id;
+      const built = buildCharUnits(next);
+      state.currentUnits = built.units;
+      state.totalRawLen = built.totalRawLen;
+      state.typedIndex = 0;
+      renderCurrentQuestion();
+    }
+
+    // 1文字ずつのルビ（ピンイン＋漢字）描画
+    function renderCurrentQuestion() {
+      if (!state.currentItem) return;
+      const item = state.currentItem;
+      const zhLabels = ['入門', '初級', '中級', '上級', '達人'];
+      document.getElementById('current-level-badge').textContent = `中国語 ${zhLabels[item.zhLv - 1]} ／ 打鍵 Lv.${item.typeLv}`;
+      document.getElementById('display-japanese').textContent = item.ja;
+
+      const container = document.getElementById('display-char-units');
+      container.innerHTML = '';
+      const langAttr = state.charMode === 'sc' ? 'zh-CN' : 'zh-TW';
+      const fontClass = state.charMode === 'sc' ? 'font-zhsc' : 'font-zhtc';
+
+      state.currentUnits.forEach(unit => {
+        const div = document.createElement('div');
+        if (unit.isPunct) {
+          div.className = 'char-unit is-punct';
+          div.innerHTML = `
+            <span class="text-xs sm:text-sm h-5 mb-1 select-none">&nbsp;</span>
+            <span lang="${langAttr}" class="text-3xl sm:text-5xl font-bold text-slate-400 dark:text-slate-500 ${fontClass}">${state.charMode === 'sc' ? unit.sc : unit.tc}</span>
+          `;
+        } else {
+          const isDone = state.typedIndex >= unit.endIdx;
+          const isActive = state.typedIndex >= unit.startIdx && state.typedIndex < unit.endIdx;
+          div.className = `char-unit ${isActive ? 'is-active' : isDone ? 'is-done' : ''}`;
+
+          const pyColor = isDone
+            ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+            : isActive
+              ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+              : 'text-slate-400 dark:text-slate-500 font-medium';
+          const charColor = isDone
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : isActive
+              ? 'text-slate-900 dark:text-white'
+              : 'text-slate-600 dark:text-slate-300';
+
+          // 入力中ブロックのピンイン文字進行度表示
+          let subPinyinHtml = '';
+          if (isActive) {
+            const doneCount = state.typedIndex - unit.startIdx;
+            subPinyinHtml = `<span class="text-[10px] sm:text-[11px] font-mono tracking-wider mt-1">
+              <span class="text-emerald-600 dark:text-emerald-400 font-bold">${unit.raw.slice(0, doneCount)}</span><span class="text-slate-900 dark:text-white underline decoration-2 decoration-emerald-500">${unit.raw.slice(doneCount, doneCount + 1)}</span><span class="text-slate-400">${unit.raw.slice(doneCount + 1)}</span>
+            </span>`;
+          } else {
+            subPinyinHtml = `<span class="text-[10px] sm:text-[11px] font-mono mt-1 opacity-0 select-none">.</span>`;
+          }
+
+          div.innerHTML = `
+            <span class="text-xs sm:text-sm h-5 mb-1 tracking-wide ${pyColor}">${unit.pt}</span>
+            <span lang="${langAttr}" class="text-3xl sm:text-5xl font-bold ${charColor} ${fontClass}">${state.charMode === 'sc' ? unit.sc : unit.tc}</span>
+            ${subPinyinHtml}
+          `;
+        }
+        container.appendChild(div);
+      });
+      updateFavBadge();
+    }
+
+    function updateStatsUI() {
+      const progressLabel = document.getElementById('stat-progress-label');
+      const progressValue = document.getElementById('stat-progress-value');
+      const bar = document.getElementById('progress-bar-fill');
+
+      if (state.gameMode === 'count') {
+        progressLabel.textContent = '残り問題数';
+        const remain = Math.max(state.targetCount - state.solvedCount, 0);
+        progressValue.textContent = `${remain} 問`;
+        bar.style.width = `${(remain / state.targetCount) * 100}%`;
+      } else {
+        progressLabel.textContent = '残り時間';
+        const m = String(Math.floor(state.remainingSeconds / 60)).padStart(2, '0');
+        const s = String(state.remainingSeconds % 60).padStart(2, '0');
+        progressValue.textContent = `${m}:${s}`;
+        bar.style.width = `${(state.remainingSeconds / state.targetTime) * 100}%`;
+      }
+
+      document.getElementById('stat-score').textContent = state.score.toLocaleString();
+      document.getElementById('stat-combo').textContent = state.combo;
+      const total = state.correctKeys + state.missKeys;
+      const acc = total === 0 ? 100 : Math.round((state.correctKeys / total) * 100);
+      document.getElementById('stat-accuracy').textContent = `${acc}%`;
+      const mins = Math.max(state.elapsedSeconds / 60, 1 / 60);
+      document.getElementById('stat-kpm').textContent = Math.round(state.correctKeys / mins);
+    }
+
+    function pauseGame() {
+      if (state.screen !== 'play' || state.paused) return;
+      state.paused = true;
+      document.getElementById('pause-overlay').classList.remove('hidden');
+    }
+
+    function resumeGame() {
+      if (state.screen !== 'play' || !state.paused) return;
+      state.paused = false;
+      document.getElementById('pause-overlay').classList.add('hidden');
+    }
+
+    function finishGame(isCompleted = false) {
+      if (state.timerId) {
+        clearInterval(state.timerId);
+        state.timerId = null;
+      }
+      state.paused = false;
+
+      const total = state.correctKeys + state.missKeys;
+      const acc = total === 0 ? 0 : Math.round((state.correctKeys / total) * 100);
+      const mins = Math.max(state.elapsedSeconds / 60, 1 / 60);
+      const kpm = Math.round(state.correctKeys / mins);
+      const wpm = Math.round(kpm / 5);
+
+      // 統計データ更新・保存
+      state.stats.totalGames += 1;
+      state.stats.totalQuestions += state.solvedCount;
+      state.stats.totalTimeSeconds += state.elapsedSeconds;
+      if (state.score > state.stats.bestScore) state.stats.bestScore = state.score;
+      if (state.maxCombo > state.stats.bestCombo) state.stats.bestCombo = state.maxCombo;
+      if (wpm > state.stats.bestWpm) state.stats.bestWpm = wpm;
+      saveStats();
+
+      let rank = 'C';
+      let rankClass = 'text-slate-400';
+      if (acc >= 95 && state.score >= 1500) {
+        rank = 'S';
+        rankClass = 'text-amber-400';
+      } else if (acc >= 88 && state.score >= 900) {
+        rank = 'A';
+        rankClass = 'text-emerald-500';
+      } else if (acc >= 80 && state.score >= 500) {
+        rank = 'B';
+        rankClass = 'text-sky-500';
+      }
+
+      document.getElementById('res-subtitle').textContent = isCompleted ? '目標達成！お疲れ様でした！' : 'セッションを終了しました';
+      document.getElementById('res-score').textContent = state.score.toLocaleString();
+      const rankEl = document.getElementById('res-rank');
+      rankEl.textContent = rank;
+      rankEl.className = `text-5xl font-black mt-0.5 ${rankClass}`;
+
+      document.getElementById('res-solved').textContent = state.solvedCount;
+      document.getElementById('res-max-combo').textContent = state.maxCombo;
+      document.getElementById('res-miss-keys').textContent = state.missKeys;
+      document.getElementById('res-accuracy').textContent = `${acc}%`;
+      document.getElementById('res-kpm').textContent = kpm;
+
+      switchScreen('result');
+    }
+
+    function toggleFavoriteCurrent() {
+      if (!state.currentItem) return;
+      const id = state.currentItem.id;
+      const idx = state.favorites.indexOf(id);
+      if (idx === -1) {
+        state.favorites.push(id);
+        showToast('★ お気に入りに追加しました', 'fav');
+      } else {
+        state.favorites.splice(idx, 1);
+        showToast('お気に入りから解除しました');
+      }
+      saveFavorites();
+      updatePoolInfo();
+    }
+
+    // 現在の入力位置に対応する期待文字を取得
+    function getExpectedChar() {
+      const unit = state.currentUnits.find(u => !u.isPunct && state.typedIndex >= u.startIdx && state.typedIndex < u.endIdx);
+      if (!unit) return null;
+      return unit.raw[state.typedIndex - unit.startIdx];
+    }
+
+    // キーボード入力ハンドラ
+    document.addEventListener('keydown', (e) => {
+      const modalOpen = !document.getElementById('modal-favs').classList.contains('hidden');
+      const statsOpen = !document.getElementById('modal-stats').classList.contains('hidden');
+      if (modalOpen || statsOpen) {
+        if (e.key === 'Escape') {
+          if (modalOpen) closeFavModal();
+          if (statsOpen) closeStatsModal();
+        }
+        return;
+      }
+
+      if (state.screen === 'setup') {
+        if (e.key === 'Enter') { e.preventDefault(); startGame(); }
+        return;
+      }
+
+      if (state.screen === 'result') {
+        if (e.key === 'Enter') { e.preventDefault(); startGame(); }
+        else if (e.key === 'Escape') { e.preventDefault(); switchScreen('setup'); }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+        state.paused = false;
+        switchScreen('setup');
+        return;
+      }
+
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        if (!state.paused) pauseGame();
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (state.paused) resumeGame();
+        return;
+      }
+
+      // Shift + S でお気に入り登録／解除（Sキーのタイピング判定を行わない）
+      if (e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        toggleFavoriteCurrent();
+        return;
+      }
+
+      if (state.paused || !state.currentItem) return;
+
+      // 記号・修飾キーは完全に無視（ミス判定しない）
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      if (!/^[a-zA-Z]$/.test(e.key)) return;
+
+      const inputChar = e.key.toLowerCase();
+      const expectedChar = getExpectedChar();
+      if (!expectedChar) return;
+
+      const isMatch = inputChar === expectedChar || (expectedChar === 'u' && inputChar === 'v');
+
+      if (isMatch) {
+        state.typedIndex++;
+        state.correctKeys++;
+        state.combo++;
+        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+        state.stats.totalChars += 1;
+        state.stats.totalCorrectKeys += 1;
+        if (state.combo > state.stats.bestCombo) state.stats.bestCombo = state.combo;
+        saveStats();
+        // コンボ倍率付きスコア加算
+        const multiplier = 1 + Math.min(Math.floor(state.combo / 10) * 0.2, 2.0);
+        state.score += Math.round(10 * multiplier);
+        playTone(true);
+
+        if (state.typedIndex >= state.totalRawLen) {
+          state.solvedCount++;
+          state.score += 100; // 1問クリアボーナス
+          if (state.gameMode === 'count' && state.solvedCount >= state.targetCount) {
+            updateStatsUI();
+            finishGame(true);
+            return;
+          }
+          nextQuestion();
+        } else {
+          renderCurrentQuestion();
+        }
+      } else {
+        state.missKeys++;
+        state.combo = 0;
+        state.stats.totalMissKeys += 1;
+        saveStats();
+        playTone(false);
+        const card = document.getElementById('typing-card');
+        card.classList.remove('animate-shake');
+        void card.offsetWidth;
+        card.classList.add('animate-shake');
+      }
+      updateStatsUI();
+    });
+
+    // お気に入りモーダル
+    function openFavModal(tab = 'list') {
+      document.getElementById('modal-favs').classList.remove('hidden');
+      switchFavTab(tab);
+      renderFavList();
+    }
+
+    function closeFavModal() {
+      document.getElementById('modal-favs').classList.add('hidden');
+    }
+
+    function switchFavTab(tab) {
+      const isList = tab === 'list';
+      document.getElementById('panel-fav-list').classList.toggle('hidden', !isList);
+      document.getElementById('panel-fav-add').classList.toggle('hidden', isList);
+      document.getElementById('tab-fav-list').className = isList
+        ? 'px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
+        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500';
+      document.getElementById('tab-fav-add').className = !isList
+        ? 'px-4 py-2 text-sm font-bold border-b-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
+        : 'px-4 py-2 text-sm font-bold border-b-2 border-transparent text-slate-500';
+    }
+
+    function renderFavList() {
+      const container = document.getElementById('fav-list-container');
+      const emptyMsg = document.getElementById('fav-empty-msg');
+      const favItems = state.allItems.filter(item => state.favorites.includes(item.id));
+      container.innerHTML = '';
+
+      if (favItems.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+
+      favItems.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        const langAttr = state.charMode === 'sc' ? 'zh-CN' : 'zh-TW';
+        card.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+              <span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 font-mono">Lv.${item.zhLv}－${item.typeLv}</span>
+              <span class="text-emerald-600 dark:text-emerald-400 font-medium">${item.py.join(' ')}</span>
+            </div>
+            <div lang="${langAttr}" class="text-lg font-bold ${state.charMode === 'sc' ? 'font-zhsc' : 'font-zhtc'}">${state.charMode === 'sc' ? item.sc : item.tc}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">${item.ja}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-edit="${item.id}" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition">編集</button>
+            <button type="button" data-del="${item.id}" class="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-medium hover:bg-rose-500/20 transition">解除</button>
+          </div>
+        `;
+        card.querySelector('[data-edit]').addEventListener('click', () => {
+          document.getElementById('edit-sentence-id').value = item.id;
+          document.getElementById('input-sc').value = item.sc;
+          document.getElementById('input-tc').value = item.tc;
+          document.getElementById('input-pinyin-tokens').value = item.py.join(' ');
+          document.getElementById('input-ja').value = item.ja;
+          document.getElementById('input-zh-lv').value = item.zhLv;
+          document.getElementById('input-type-lv').value = item.typeLv;
+          switchFavTab('add');
+        });
+        card.querySelector('[data-del]').addEventListener('click', () => {
+          state.favorites = state.favorites.filter(id => id !== item.id);
+          saveFavorites();
+          renderFavList();
+          updatePoolInfo();
+        });
+        container.appendChild(card);
+      });
+    }
+
+    // 初期化
+    function init() {
+      loadStorage();
+      updateCharModeUI();
+      updateGameModeUI();
+      updateFavBadge();
+      renderMatrix();
+
+      document.getElementById('btn-mode-sc').addEventListener('click', () => { state.charMode = 'sc'; updateCharModeUI(); });
+      document.getElementById('btn-mode-tc').addEventListener('click', () => { state.charMode = 'tc'; updateCharModeUI(); });
+
+      document.getElementById('btn-gmode-count').addEventListener('click', () => { state.gameMode = 'count'; updateGameModeUI(); });
+      document.getElementById('btn-gmode-time').addEventListener('click', () => { state.gameMode = 'time'; updateGameModeUI(); });
+      document.querySelectorAll('[data-count]').forEach(btn => {
+        btn.addEventListener('click', () => { state.targetCount = Number(btn.dataset.count); updateGameModeUI(); });
+      });
+      document.querySelectorAll('[data-time]').forEach(btn => {
+        btn.addEventListener('click', () => { state.targetTime = Number(btn.dataset.time); updateGameModeUI(); });
+      });
+
+      document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+      });
+
+      document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+        state.soundEnabled = !state.soundEnabled;
+        e.currentTarget.textContent = state.soundEnabled ? '🔊' : '🔇';
+      });
+
+      document.getElementById('chk-fav-only').addEventListener('change', (e) => {
+        state.favOnly = e.target.checked;
+        updatePoolInfo();
+      });
+
+      document.getElementById('btn-select-all').addEventListener('click', () => {
+        for (let z = 1; z <= 5; z++) for (let t = 1; t <= 5; t++) state.selectedBlocks.add(`${z}-${t}`);
+        renderMatrix();
+      });
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        state.selectedBlocks.clear();
+        renderMatrix();
+      });
+
+      document.getElementById('btn-start-game').addEventListener('click', startGame);
+      document.getElementById('btn-pause-game').addEventListener('click', pauseGame);
+      document.getElementById('btn-resume-game').addEventListener('click', resumeGame);
+      document.getElementById('btn-abort-game').addEventListener('click', () => {
+        if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+        state.paused = false;
+        switchScreen('setup');
+      });
+      document.getElementById('btn-quit-from-pause').addEventListener('click', () => {
+        if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+        state.paused = false;
+        switchScreen('setup');
+      });
+      document.getElementById('btn-toggle-fav-current').addEventListener('click', toggleFavoriteCurrent);
+
+      document.getElementById('btn-retry').addEventListener('click', startGame);
+      document.getElementById('btn-back-setup').addEventListener('click', () => switchScreen('setup'));
+
+      document.getElementById('btn-open-favs').addEventListener('click', () => openFavModal('list'));
+      document.getElementById('btn-close-favs').addEventListener('click', closeFavModal);
+      document.getElementById('tab-fav-list').addEventListener('click', () => switchFavTab('list'));
+      document.getElementById('tab-fav-add').addEventListener('click', () => {
+        document.getElementById('edit-sentence-id').value = '';
+        document.getElementById('input-sc').value = '';
+        document.getElementById('input-tc').value = '';
+        document.getElementById('input-pinyin-tokens').value = '';
+        document.getElementById('input-ja').value = '';
+        document.getElementById('input-zh-lv').value = '1';
+        document.getElementById('input-type-lv').value = '1';
+        switchFavTab('add');
+      });
+
+      // 統計モーダル
+      document.getElementById('btn-open-stats').addEventListener('click', openStatsModal);
+      document.getElementById('btn-close-stats').addEventListener('click', closeStatsModal);
+      document.getElementById('btn-reset-stats-ask').addEventListener('click', () => {
+        document.getElementById('stats-reset-area').classList.add('hidden');
+        document.getElementById('stats-reset-confirm').classList.remove('hidden');
+      });
+      document.getElementById('btn-reset-stats-no').addEventListener('click', () => {
+        document.getElementById('stats-reset-confirm').classList.add('hidden');
+        document.getElementById('stats-reset-area').classList.remove('hidden');
+      });
+      document.getElementById('btn-reset-stats-yes').addEventListener('click', () => {
+        state.stats = createDefaultStats();
+        saveStats();
+        renderStatsModal();
+        document.getElementById('stats-reset-confirm').classList.add('hidden');
+        document.getElementById('stats-reset-area').classList.remove('hidden');
+        showToast('統計データをリセットしました');
+      });
+
+      // JSON エクスポート／インポート
+      document.getElementById('btn-export-json').addEventListener('click', exportCustomSentencesJson);
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        const input = document.getElementById('input-import-json');
+        input.value = '';
+        input.click();
+      });
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) importCustomSentencesJson(file);
+      });
+      document.getElementById('btn-cancel-edit').addEventListener('click', () => switchFavTab('list'));
+
+      document.getElementById('panel-fav-add').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const existingId = document.getElementById('edit-sentence-id').value;
+        const id = existingId || `custom_${Date.now()}`;
+        const pyTokens = document.getElementById('input-pinyin-tokens').value.trim().split(/\s+/).filter(Boolean);
+        const scVal = stripTrailingPunct(document.getElementById('input-sc').value.trim());
+        const tcRaw = document.getElementById('input-tc').value.trim();
+        const tcVal = stripTrailingPunct(tcRaw || scVal);
+        const newItem = {
+          id,
+          sc: scVal,
+          tc: tcVal,
+          py: pyTokens,
+          ja: document.getElementById('input-ja').value.trim(),
+          zhLv: Number(document.getElementById('input-zh-lv').value),
+          typeLv: Number(document.getElementById('input-type-lv').value),
+          isCustom: true
+        };
+        const cIdx = state.customItems.findIndex(x => x.id === id);
+        if (cIdx >= 0) state.customItems[cIdx] = newItem;
+        else state.customItems.push(newItem);
+        saveCustomItems();
+
+        const aIdx = state.allItems.findIndex(x => x.id === id);
+        if (aIdx >= 0) state.allItems[aIdx] = newItem;
+        else state.allItems.push(newItem);
+
+        if (!state.favorites.includes(id)) {
+          state.favorites.push(id);
+          saveFavorites();
+        }
+        renderMatrix();
+        renderFavList();
+        switchFavTab('list');
+        showToast('例文を保存しました', 'fav');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
